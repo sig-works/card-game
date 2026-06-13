@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Enemy sigil">
+  <defs>
+    <linearGradient id="g" x1="18" x2="78" y1="14" y2="82">
+      <stop offset="0" stop-color="#fca5a5"/>
+      <stop offset="0.48" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="72" height="72" rx="18" fill="#08111f" stroke="url(#g)" stroke-width="4"/>
+  <path d="M48 18l23 16v28L48 78 25 62V34z" fill="none" stroke="#93f5ff" stroke-width="4"/>
+  <path d="M32 48h32M48 30v36" stroke="#fb7185" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="48" cy="48" r="8" fill="#e0fbff"/>
+</svg>

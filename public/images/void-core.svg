@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 520" role="img" aria-label="Void Deck core">
+  <defs>
+    <radialGradient id="core" cx="50%" cy="48%" r="54%">
+      <stop offset="0" stop-color="#e0fbff"/>
+      <stop offset="0.18" stop-color="#67e8f9"/>
+      <stop offset="0.58" stop-color="#0e7490"/>
+      <stop offset="1" stop-color="#020617" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#93f5ff"/>
+      <stop offset="0.54" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#fb7185"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="720" height="520" rx="28" fill="#070b16"/>
+  <path d="M92 90h536v340H92z" fill="#0f172a" stroke="#1e3a5f" stroke-width="2"/>
+  <g opacity="0.38" stroke="#67e8f9" stroke-width="1">
+    <path d="M132 154h456M132 246h456M132 338h456"/>
+    <path d="M208 116v276M360 116v276M512 116v276"/>
+  </g>
+  <circle cx="360" cy="250" r="152" fill="url(#core)" filter="url(#glow)"/>
+  <g fill="none" stroke="url(#edge)" stroke-width="5" filter="url(#glow)">
+    <path d="M360 96l138 80v160l-138 80-138-80V176z"/>
+    <path d="M360 146l95 55v110l-95 55-95-55V201z" opacity="0.75"/>
+    <path d="M270 250h180M360 146v220" opacity="0.68"/>
+  </g>
+  <g fill="#e0fbff">
+    <circle cx="220" cy="176" r="6"/>
+    <circle cx="500" cy="176" r="6"/>
+    <circle cx="220" cy="332" r="6"/>
+    <circle cx="500" cy="332" r="6"/>
+  </g>
+  <g fill="#67e8f9" opacity="0.82">
+    <rect x="140" y="416" width="108" height="8" rx="4"/>
+    <rect x="272" y="416" width="176" height="8" rx="4"/>
+    <rect x="472" y="416" width="108" height="8" rx="4"/>
+  </g>
+</svg>

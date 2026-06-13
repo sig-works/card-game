@@ -1,0 +1,60 @@
+:root {
+  color-scheme: dark;
+  font-family: Bahnschrift, 'Segoe UI', sans-serif;
+  background: #030712;
+  color: #e6f3ff;
+  --color-border: #334155;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  background: #030712;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(circle at 50% -20%, rgb(34 211 238 / 12%), transparent 38rem),
+    #030712;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+#root {
+  min-height: 100vh;
+  padding: clamp(0.35rem, 1vw, 0.75rem);
+}
+
+.vd-shell {
+  min-height: calc(100vh - clamp(0.7rem, 2vw, 1.5rem));
+  min-height: calc(100dvh - clamp(0.7rem, 2vw, 1.5rem));
+}
+
+@media (max-width: 720px) {
+  #root {
+    padding: 0;
+  }
+
+  .vd-shell {
+    min-height: 100vh;
+    min-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+}
