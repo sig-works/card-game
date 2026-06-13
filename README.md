@@ -52,6 +52,6 @@ public/
 
 ## GitHub Pages
 
-`.github/workflows/deploy.yml` が `main` への push または手動実行でテストとビルドを行い、GitHub Pages へデプロイします。GitHub リポジトリ側の Pages Source は `GitHub Actions` を選択してください。
+`.github/workflows/deploy.yml` が `main` への push または手動実行でテストとビルドを行い、GitHub Pages へデプロイします。初回実行前に GitHub の `Settings > Pages > Build and deployment > Source` で `GitHub Actions` を選択してください。未設定の場合、`actions/configure-pages` が `Get Pages site failed: Not Found` で失敗します。
 
 開発資料は [docs/README.md](docs/README.md)、画像の制作・差し替え規約は [docs/character-image-manual.md](docs/character-image-manual.md) を参照してください。
