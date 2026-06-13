@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 
 import { getScaledEnemyStats } from '../../core/battle.ts';
+import { CardView } from '../CardView.tsx';
 import {
   canChallengeBoss,
   canUseRest,
@@ -254,18 +255,15 @@ function ShopDialog({
           const card = getCard(cardId);
           const bought = run.shopInventory.boughtCardIds.includes(cardId);
           return (
-            <button
-              className="vd-prep-shop-card"
-              type="button"
+            <CardView
+              card={card}
               disabled={bought || run.gold < SHOP_CARD_PRICE}
-              onClick={() => onBuyCard(cardId)}
+              onPlay={() => onBuyCard(cardId)}
+              className="vd-prep-shop-card"
+              footer={<b className="vd-shop-price">{bought ? '売り切れ' : `${SHOP_CARD_PRICE}ゴールド`}</b>}
+              footerLabel={bought ? '売り切れ' : `${SHOP_CARD_PRICE}ゴールド`}
               key={cardId}
-            >
-              <span>{card.cost}</span>
-              <strong>{card.name}</strong>
-              <small>{card.description}</small>
-              <b>{bought ? '売り切れ' : `${SHOP_CARD_PRICE}ゴールド`}</b>
-            </button>
+            />
           );
         })}
       </div>

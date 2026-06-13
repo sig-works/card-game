@@ -529,7 +529,9 @@ export class BattleScene extends Phaser.Scene {
 
   private layoutBattlefield() {
     const { width, height } = this.getDisplaySize();
-    this.cameras.main.setZoom(this.pixelRatio);
+    this.cameras.main
+      .setZoom(this.pixelRatio)
+      .centerOn(width / 2, height / 2);
     this.drawBackground(width, height);
 
     this.ambient.forEach((dot, index) => {

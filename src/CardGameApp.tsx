@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 
 import { cardGameAssetUrl } from './asset-registry.ts';
+import { CardView } from './components/CardView.tsx';
 import { PreparationPhase } from './components/preparation/PreparationPhase.tsx';
 import { createBattle, endPlayerTurn, getEnemyIntent, playCard, STARTER_DECK } from './core/battle.ts';
 import {
@@ -47,7 +48,7 @@ import {
   parseCardGameSave,
   type CardGameSave
 } from './save/storage.ts';
-import type { BattleState, CardDefinition, EnemyState, NormalEnemyId, RunEnemyId, StatusBag, StatusId } from './types.ts';
+import type { BattleState, EnemyState, NormalEnemyId, RunEnemyId, StatusBag, StatusId } from './types.ts';
 
 const EMPTY_RUN: CardGameSave = {
   version: CARD_GAME_SAVE_VERSION,
@@ -121,41 +122,6 @@ const STATUS_LABELS: Record<StatusId, string> = {
   vulnerable: '脆弱',
   bleed: '出血',
   focus: '集中'
-};
-
-const TYPE_LABELS = {
-  attack: '攻撃',
-  skill: '防御',
-  tactic: '戦術',
-  status: '状態'
-};
-
-const RARITY_LABELS = {
-  starter: '初期',
-  common: '通常',
-  uncommon: '希少',
-  rare: 'レア',
-  temporary: '一時'
-};
-
-const TAG_LABELS: Record<string, string> = {
-  'single-target': '単体',
-  block: '防御',
-  draw: 'ドロー',
-  'zero-cost': '0コスト',
-  energy: 'エネルギー',
-  exhaust: '廃棄',
-  'multi-hit': '連撃',
-  debuff: '弱体化',
-  'damage-over-time': '継続ダメージ',
-  'block-scaling': '防御参照',
-  'temporary-card': '一時カード',
-  'conditional-damage': '条件ダメージ',
-  damage: '攻撃',
-  'self-debuff': '自分に弱体',
-  'conditional-energy': '条件エネルギー',
-  heavy: '大技',
-  temporary: '一時'
 };
 
 function createRun(seed: number): CardGameSave {
@@ -335,48 +301,6 @@ function intentDisplay(intent: ReturnType<typeof getEnemyIntent>) {
   );
 }
 
-function cardGlyph(card: CardDefinition) {
-  if (card.type === 'attack') return '槍';
-  if (card.type === 'skill') return '盾';
-  if (card.type === 'status') return '印';
-  return '光';
-}
-
-function CardView({
-  card,
-  disabled,
-  index,
-  onPlay
-}: {
-  card: CardDefinition;
-  disabled: boolean;
-  index: number;
-  onPlay: (index: number) => void;
-}) {
-  return (
-    <button
-      className={`vd-card vd-card--${card.type}`}
-      type="button"
-      disabled={disabled}
-      onClick={() => onPlay(index)}
-      title={card.description}
-      aria-label={`${card.name}、コスト${card.cost}。${card.description}`}
-    >
-      <span className="vd-card-top">
-        <span className="vd-cost">{card.cost}</span>
-        <span className="vd-card-type">{TYPE_LABELS[card.type]}</span>
-      </span>
-      <span className="vd-card-art" aria-hidden="true">{cardGlyph(card)}</span>
-      <strong className="vd-card-name">{card.name}</strong>
-      <span className="vd-card-text">{card.description}</span>
-      <span className="vd-card-tags">
-        <small>{RARITY_LABELS[card.rarity]}</small>
-        {card.tags.slice(0, 3).map((tag) => <small key={tag}>{TAG_LABELS[tag] ?? tag}</small>)}
-      </span>
-    </button>
-  );
-}
-
 function RunHeader({
   run,
   soundEnabled,
@@ -535,6 +459,8 @@ function BattleScreen({
   if (!battle) return null;
   const selectedEnemy = selectedEnemyId ?? battle.enemies.find((enemy) => enemy.hp > 0)?.id ?? null;
   const visualSnapshot = battleVisualSnapshot(run, selectedEnemy);
+  const handColumns = Math.ceil(battle.hand.length / 2);
+  const handFitsViewport = battle.hand.length <= 6;
 
   return (
     <div className="vd-battle">
@@ -576,10 +502,14 @@ function BattleScreen({
       </div>
       <section className="vd-battle-dock" aria-label="手札">
         <div className="vd-command-deck" aria-label="手札">
-          <div className="vd-hand">
+          <div className={`vd-hand ${handFitsViewport ? 'vd-hand--fitted' : 'vd-hand--scrolling'}`} data-card-count={battle.hand.length}>
             {battle.hand.map((cardId, index) => {
               const card = getCard(cardId);
-              return <CardView card={card} disabled={battle.phase !== 'player' || battle.player.energy < card.cost} index={index} onPlay={onPlayCard} key={`${cardId}-${index}`} />;
+              const gridPosition = handFitsViewport ? undefined : {
+                row: index < handColumns ? 1 : 2,
+                column: index < handColumns ? index + 1 : index - handColumns + 1
+              };
+              return <CardView card={card} disabled={battle.phase !== 'player' || battle.player.energy < card.cost} onPlay={() => onPlayCard(index)} gridPosition={gridPosition} key={`${cardId}-${index}`} />;
             })}
           </div>
         </div>
@@ -614,7 +544,7 @@ function BattleOverlay({
           <h1 id="reward-title">カードを1枚選ぶ</h1>
           <p>ゴールド +{run.rewardGold}</p>
           <div className="vd-rewards">
-            {run.rewardCards.map((cardId) => <CardView card={getCard(cardId)} disabled={false} index={0} onPlay={() => onChooseReward(cardId)} key={cardId} />)}
+            {run.rewardCards.map((cardId) => <CardView card={getCard(cardId)} disabled={false} onPlay={() => onChooseReward(cardId)} key={cardId} />)}
           </div>
           <button className="vd-secondary-button" type="button" onClick={() => onChooseReward(null)}>カードを取らずに戻る</button>
         </section>

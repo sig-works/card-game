@@ -1430,12 +1430,52 @@
   }
 
   .vd-hand {
-    justify-content: flex-start;
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(2, 9.2rem);
     align-items: stretch;
     gap: 0.45rem;
+    overflow-y: hidden;
+    padding: 0;
+  }
+
+  .vd-hand--fitted {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    overflow-x: hidden;
+  }
+
+  .vd-hand--fitted .vd-card {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .vd-hand--fitted[data-card-count='1'] .vd-card:nth-child(1) { grid-column: 3 / span 2; grid-row: 1; }
+  .vd-hand--fitted[data-card-count='2'] .vd-card:nth-child(1),
+  .vd-hand--fitted[data-card-count='4'] .vd-card:nth-child(1) { grid-column: 2 / span 2; grid-row: 1; }
+  .vd-hand--fitted[data-card-count='2'] .vd-card:nth-child(2),
+  .vd-hand--fitted[data-card-count='4'] .vd-card:nth-child(2) { grid-column: 4 / span 2; grid-row: 1; }
+  .vd-hand--fitted[data-card-count='3'] .vd-card:nth-child(1),
+  .vd-hand--fitted[data-card-count='5'] .vd-card:nth-child(1),
+  .vd-hand--fitted[data-card-count='6'] .vd-card:nth-child(1) { grid-column: 1 / span 2; grid-row: 1; }
+  .vd-hand--fitted[data-card-count='3'] .vd-card:nth-child(2),
+  .vd-hand--fitted[data-card-count='5'] .vd-card:nth-child(2),
+  .vd-hand--fitted[data-card-count='6'] .vd-card:nth-child(2) { grid-column: 3 / span 2; grid-row: 1; }
+  .vd-hand--fitted[data-card-count='3'] .vd-card:nth-child(3),
+  .vd-hand--fitted[data-card-count='5'] .vd-card:nth-child(3),
+  .vd-hand--fitted[data-card-count='6'] .vd-card:nth-child(3) { grid-column: 5 / span 2; grid-row: 1; }
+  .vd-hand--fitted[data-card-count='4'] .vd-card:nth-child(3),
+  .vd-hand--fitted[data-card-count='5'] .vd-card:nth-child(4) { grid-column: 2 / span 2; grid-row: 2; }
+  .vd-hand--fitted[data-card-count='4'] .vd-card:nth-child(4),
+  .vd-hand--fitted[data-card-count='5'] .vd-card:nth-child(5) { grid-column: 4 / span 2; grid-row: 2; }
+  .vd-hand--fitted[data-card-count='6'] .vd-card:nth-child(4) { grid-column: 1 / span 2; grid-row: 2; }
+  .vd-hand--fitted[data-card-count='6'] .vd-card:nth-child(5) { grid-column: 3 / span 2; grid-row: 2; }
+  .vd-hand--fitted[data-card-count='6'] .vd-card:nth-child(6) { grid-column: 5 / span 2; grid-row: 2; }
+
+  .vd-hand--scrolling {
+    grid-auto-columns: 6.8rem;
+    justify-content: flex-start;
     overflow-x: auto;
     overscroll-behavior-inline: contain;
-    padding: 0;
     scroll-snap-type: x proximity;
   }
 
@@ -1479,7 +1519,7 @@
   }
 
   .vd-card:not(:disabled):hover {
-    transform: translateY(-0.8rem) scale(1.02);
+    transform: none;
   }
 
   .vd-end-button {
@@ -1996,44 +2036,27 @@
 }
 
 .vd-prep-shop-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
   gap: 0.7rem;
   margin: 1rem 0;
 }
 
 .vd-prep-shop-card {
-  display: grid;
-  min-height: 12rem;
-  align-content: start;
-  gap: 0.55rem;
-  padding: 0.9rem;
-  border: 1px solid rgb(103 232 249 / 24%);
-  border-radius: 0.5rem;
-  background: linear-gradient(160deg, rgb(22 36 54 / 94%), rgb(7 12 21 / 98%));
-  color: #e8f5ff;
-  text-align: left;
+  width: 9.3rem;
+  min-width: 9.3rem;
+  margin-inline: 0;
+  transform: none;
 }
 
-.vd-prep-shop-card > span {
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  border-radius: 50%;
-  background: #0891b2;
-  font-weight: 900;
-}
-
-.vd-prep-shop-card small {
-  color: #a9bfd2;
-  line-height: 1.5;
-}
-
-.vd-prep-shop-card b {
-  align-self: end;
+.vd-shop-price {
+  margin-top: auto;
+  border-top: 1px solid rgb(251 191 36 / 24%);
+  padding-top: 0.45rem;
   color: #fbbf24;
   font-size: 0.75rem;
+  text-align: center;
 }
 
 .vd-prep-shop-card:disabled {
@@ -2253,11 +2276,24 @@
   }
 
   .vd-prep-shop-grid {
-    grid-template-columns: 1fr;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 0.65rem;
+    overflow: visible;
+    padding: 0.15rem 0;
   }
 
   .vd-prep-shop-card {
-    min-height: 8rem;
+    width: 100%;
+    min-width: 0;
+    min-height: 11rem;
+  }
+
+  .vd-prep-shop-card:nth-child(3) {
+    grid-column: 1 / -1;
+    width: calc((100% - 0.65rem) / 2);
+    justify-self: center;
   }
 
   .vd-modal-actions {
