@@ -14,6 +14,10 @@ import type {
 import type { BattleSceneData } from './BootScene.ts';
 
 const ENEMY_TEXTURES: Record<string, string> = {
+  imp: 'enemy-imp',
+  'demon-sorceress': 'enemy-demon-sorceress',
+  'demon-warrior': 'enemy-demon-warrior',
+  'dragon-demon-boss': 'enemy-dragon-demon-boss',
   'glitch-scout': 'enemy-imp',
   'cache-wasp': 'enemy-imp',
   'memory-leech': 'enemy-demon-sorceress',

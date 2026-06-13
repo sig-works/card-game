@@ -3,43 +3,36 @@ import {
   Activity,
   Archive,
   Coins,
-  Gem,
   Gift,
   Heart,
   HeartPulse,
   Layers3,
   RotateCcw,
   Shield,
-  ShoppingBag,
   Skull,
   Sparkles,
   Swords,
-  Trash2,
   Volume2,
   VolumeX,
   Zap
 } from 'lucide-react';
 
-import { voidDeckAssetUrl } from './asset-registry.ts';
+import { cardGameAssetUrl } from './asset-registry.ts';
+import { PreparationPhase } from './components/preparation/PreparationPhase.tsx';
 import { createBattle, endPlayerTurn, getEnemyIntent, playCard, STARTER_DECK } from './core/battle.ts';
 import {
-  completeMapNode,
+  buyShopCard,
+  canChallengeBoss,
   createCardReward,
   createInitialRunState,
-  createShopOffers,
-  eventForNode,
-  firstUpgradeableCardIndex,
-  getMapNode,
-  nodeProgressLabel,
-  removeFirstStarterCard,
-  rewardGoldForNode,
-  rewardRelicForNode,
-  upgradeDeckCard,
-  VOID_DECK_MAP
+  enterPreparationPhase,
+  NORMAL_REWARD_GOLD,
+  resolveNormalBattleVictory,
+  useRest,
+  visitShop
 } from './core/run.ts';
 import { baseCardId, getCard } from './data/cards.ts';
 import { getEnemy } from './data/enemies.ts';
-import { getRelic } from './data/relics.ts';
 import { PhaserBattleView } from './phaser/PhaserBattleView.tsx';
 import { createGameEventBus, type GameEventBus } from './phaser/gameEvents.ts';
 import type {
@@ -48,36 +41,43 @@ import type {
   VisualStatus
 } from './phaser/types/phaserEvents.ts';
 import {
-  parseVoidDeckSave,
-  VOID_DECK_SAVE_KEY,
-  VOID_DECK_SAVE_VERSION,
-  type VoidDeckSave
+  CARD_GAME_SAVE_KEY,
+  CARD_GAME_SAVE_VERSION,
+  LEGACY_SAVE_KEY,
+  parseCardGameSave,
+  type CardGameSave
 } from './save/storage.ts';
-import type { BattleState, CardDefinition, EnemyState, MapNodeDefinition, StatusBag, StatusId } from './types.ts';
+import type { BattleState, CardDefinition, EnemyState, NormalEnemyId, RunEnemyId, StatusBag, StatusId } from './types.ts';
 
-const EMPTY_RUN: VoidDeckSave = {
-  version: VOID_DECK_SAVE_VERSION,
+const EMPTY_RUN: CardGameSave = {
+  version: CARD_GAME_SAVE_VERSION,
   seed: 1,
   screen: 'title',
-  currentNodeId: null,
-  activeNodeId: null,
-  availableNodeIds: [],
-  completedNodeIds: [],
+  overlay: null,
+  preparationCycle: 1,
+  shopVisitedCycle: null,
+  shopInventory: {
+    cycle: 1,
+    cardIds: [],
+    boughtCardIds: []
+  },
   deck: [...STARTER_DECK],
   gold: 0,
-  relics: [],
   playerHp: 70,
   playerMaxHp: 70,
+  clearedEnemyIds: [],
+  enemyLevels: {
+    imp: 1,
+    'demon-sorceress': 1,
+    'demon-warrior': 1
+  },
+  restUsed: false,
+  currentEnemyId: null,
   battle: null,
   rewardCards: [],
-  rewardGold: 0,
-  rewardRelicId: null,
-  activeEventId: null,
-  shopOffers: null
+  rewardGold: 0
 };
 
-const NORMAL_ENEMIES = ['glitch-scout', 'memory-leech', 'cache-wasp', 'null-janitor', 'packet-wraith', 'firewall-mender'];
-const ELITE_ENEMIES = ['fork-daemon', 'archive-knight'];
 type FeedbackCue = 'idle' | 'attack' | 'guard' | 'reward' | 'danger' | 'map';
 type SoundCue = 'start' | 'card' | 'guard' | 'reward' | 'danger' | 'shop';
 
@@ -158,7 +158,7 @@ const TAG_LABELS: Record<string, string> = {
   temporary: '一時'
 };
 
-function createRun(seed: number): VoidDeckSave {
+function createRun(seed: number): CardGameSave {
   return createInitialRunState(seed);
 }
 
@@ -166,83 +166,21 @@ function statusEntries(statuses: StatusBag) {
   return (Object.entries(statuses) as Array<[StatusId, number]>).filter(([, value]) => value > 0);
 }
 
-function clampHp(hp: number, maxHp: number) {
-  return Math.max(0, Math.min(maxHp, hp));
-}
-
-function addRelicToRun(run: VoidDeckSave, relicId: string | null): VoidDeckSave {
-  if (!relicId || run.relics.includes(relicId)) return run;
-  const relics = [...run.relics, relicId];
-  if (relicId === 'anchor-plate') {
-    const playerMaxHp = run.playerMaxHp + 6;
-    return { ...run, relics, playerMaxHp, playerHp: clampHp(run.playerHp + 6, playerMaxHp) };
-  }
-  return { ...run, relics };
-}
-
-function finishActiveNode(run: VoidDeckSave, patch: Partial<VoidDeckSave> = {}): VoidDeckSave {
-  const screen = patch.screen ?? 'map';
-  if (!run.activeNodeId) return { ...run, ...patch, screen };
-  const availableNodeIds = completeMapNode({
-    availableNodeIds: run.availableNodeIds,
-    completedNodeIds: run.completedNodeIds,
-    nodeId: run.activeNodeId
-  });
-  return {
-    ...run,
-    ...patch,
-    screen,
-    currentNodeId: run.activeNodeId,
-    activeNodeId: null,
-    availableNodeIds,
-    completedNodeIds: [...new Set([...run.completedNodeIds, run.activeNodeId])],
-    battle: null,
-    rewardCards: [],
-    rewardGold: 0,
-    rewardRelicId: null,
-    activeEventId: null,
-    shopOffers: null
-  };
-}
-
-function enemyIdsForNode(node: MapNodeDefinition, seed: number) {
-  if (node.type === 'boss') return ['null-warden'];
-  if (node.type === 'elite') return [ELITE_ENEMIES[(seed + node.row + node.lane) % ELITE_ENEMIES.length]];
-  return [NORMAL_ENEMIES[(seed + node.row * 3 + node.lane) % NORMAL_ENEMIES.length]];
-}
-
-function applyRelicsToBattle(battle: BattleState, run: VoidDeckSave, node: MapNodeDefinition) {
-  const next: BattleState = JSON.parse(JSON.stringify(battle));
-  if (run.relics.includes('seed-core')) {
-    next.player.maxEnergy += 1;
-    next.player.energy += 1;
-  }
-  if (run.relics.includes('glass-cache')) next.player.block += 4;
-  if (run.relics.includes('boss-key') && node.type === 'boss') next.player.statuses.focus = (next.player.statuses.focus ?? 0) + 1;
-  if (run.relics.includes('bleed-lens') && next.enemies[0]) next.enemies[0].statuses.bleed = (next.enemies[0].statuses.bleed ?? 0) + 1;
-  if (run.relics.includes('static-coat')) {
-    next.enemies.forEach((enemy) => {
-      enemy.statuses.weak = (enemy.statuses.weak ?? 0) + 1;
-    });
-  }
-  return next;
-}
-
-function createNodeBattle(run: VoidDeckSave, node: MapNodeDefinition) {
-  const battle = createBattle({
-    seed: run.seed + node.row * 101 + node.lane * 17,
+function createEnemyBattle(run: CardGameSave, enemyId: RunEnemyId) {
+  return createBattle({
+    seed: run.seed + run.preparationCycle * 101 + enemyId.length * 17,
     deck: run.deck,
-    enemyIds: enemyIdsForNode(node, run.seed),
+    enemyIds: [enemyId],
+    enemyLevel: enemyId === 'dragon-demon-boss' ? 1 : run.enemyLevels[enemyId],
     playerHp: run.playerHp,
     playerMaxHp: run.playerMaxHp
   });
-  return applyRelicsToBattle(battle, run, node);
 }
 
-function battleVisualSnapshot(run: VoidDeckSave, selectedEnemyId: string | null): BattleVisualSnapshot | null {
+function battleVisualSnapshot(run: CardGameSave, selectedEnemyId: string | null): BattleVisualSnapshot | null {
   if (!run.battle) return null;
   return {
-    encounterId: run.activeNodeId ?? `battle-${run.seed}`,
+    encounterId: run.currentEnemyId ?? `battle-${run.seed}`,
     playerHp: run.battle.player.hp,
     playerMaxHp: run.battle.player.maxHp,
     playerBlock: run.battle.player.block,
@@ -449,7 +387,7 @@ function RunHeader({
   pileCounts,
   compact = false
 }: {
-  run: VoidDeckSave;
+  run: CardGameSave;
   soundEnabled?: boolean;
   onReset?: () => void;
   onToggleSound?: () => void;
@@ -462,14 +400,13 @@ function RunHeader({
     <header className={`vd-topline ${compact ? 'vd-topline--compact' : ''}`}>
       {!compact && (
         <div className="vd-topline-title">
-          <span className="vd-kicker">VOID DECK</span>
-          <h1>{run.screen === 'map' ? 'ルート選択' : nodeProgressLabel(run.activeNodeId ?? run.currentNodeId)}</h1>
+          <span className="vd-kicker">CARD GAME</span>
+          <h1>{run.currentEnemyId ? getEnemy(run.currentEnemyId).name : '準備フェーズ'}</h1>
         </div>
       )}
       <div className="vd-run-stats">
         {!compact && <span><HeartPulse /> {run.playerHp}/{run.playerMaxHp}</span>}
         <span><Coins /> {run.gold}</span>
-        <span><Gem /> {run.relics.length}</span>
         <span><Gift /> {run.deck.length}</span>
         {pileCounts && (
           <>
@@ -477,6 +414,9 @@ function RunHeader({
             <span aria-label={`捨札 ${pileCounts.discard}`} title="捨札"><Archive /> <strong>{pileCounts.discard}</strong></span>
           </>
         )}
+      </div>
+      {(onToggleMotion || onToggleSound || onReset) && (
+        <div className="vd-run-controls">
         {onToggleMotion && (
           <button className="vd-icon-button" type="button" onClick={onToggleMotion} aria-label={motionReduced ? '通常演出にする' : '演出を減らす'} title={motionReduced ? '軽減演出' : '通常演出'}>
             <Activity />
@@ -488,7 +428,8 @@ function RunHeader({
           </button>
         )}
         {onReset && <button className="vd-icon-button" type="button" onClick={onReset} aria-label="ランをリセット"><RotateCcw /></button>}
-      </div>
+        </div>
+      )}
     </header>
   );
 }
@@ -510,79 +451,38 @@ function TitleScreen({
     <section className="vd-title">
       <div className="vd-title-copy">
         <div className="vd-title-content">
-          <span className="vd-kicker">THE LAST SIGNAL</span>
-          <h1>VOID DECK</h1>
-          <p>崩壊した境界を進み、虚無に侵食された敵を討て。行動を読み、カードと遺物を選び、生き残るためのデッキを組み上げる。</p>
+          <div className="vd-title-genre" aria-label="ローグライク デッキ構築">
+            <span>ROGUELIKE</span>
+            <i aria-hidden="true" />
+            <span>DECKBUILDER</span>
+          </div>
+          <h1><span>CARD</span><span>GAME</span></h1>
+          <p>敵の次の一手を読み、カードを選び、拠点を守り抜け。戦うたびに強くなる悪魔へ、研ぎ澄ましたデッキで挑め。</p>
+          <div className="vd-title-features" aria-label="ゲームの特徴">
+            <span>行動予告</span>
+            <span>デッキ構築</span>
+            <span>繰り返す戦況</span>
+          </div>
+          <div className="vd-title-actions">
+            <button className="vd-primary-button vd-title-start" type="button" onClick={onStart}>
+              <Swords aria-hidden="true" />
+              <span><strong>新しいゲーム</strong><small>最初から始める</small></span>
+            </button>
+            <button className="vd-secondary-button vd-title-resume" type="button" disabled={!hasSave} onClick={onResume}>
+              <RotateCcw aria-hidden="true" />
+              <span><strong>ゲームを続ける</strong><small>{hasSave ? '保存した拠点から再開' : 'セーブデータなし'}</small></span>
+            </button>
+          </div>
+          <button className="vd-title-sound" type="button" onClick={onToggleSound}>
+            {soundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
+            効果音 {soundEnabled ? 'ON' : 'OFF'}
+          </button>
         </div>
         <div className="vd-title-hero" aria-hidden="true">
-          <img className="vd-title-character" src={voidDeckAssetUrl('images/player/valkyrie.png')} alt="" />
+          <img className="vd-title-character" src={cardGameAssetUrl('images/player/valkyrie.png')} alt="" />
         </div>
       </div>
-      <div className="vd-title-actions">
-        <button className="vd-primary-button" type="button" onClick={onStart}>ラン開始</button>
-        <button className="vd-secondary-button" type="button" disabled={!hasSave} onClick={onResume}>続きから</button>
-        <button className="vd-secondary-button vd-sound-button" type="button" onClick={onToggleSound}>
-          {soundEnabled ? <Volume2 /> : <VolumeX />}
-          効果音 {soundEnabled ? 'ON' : 'OFF'}
-        </button>
-      </div>
     </section>
-  );
-}
-
-function MapScreen({
-  run,
-  soundEnabled,
-  onSelectNode,
-  onReset,
-  onToggleSound
-}: {
-  run: VoidDeckSave;
-  soundEnabled: boolean;
-  onSelectNode: (nodeId: string) => void;
-  onReset: () => void;
-  onToggleSound: () => void;
-}) {
-  return (
-    <div className="vd-battle vd-screen vd-screen--map">
-      <RunHeader run={run} soundEnabled={soundEnabled} onReset={onReset} onToggleSound={onToggleSound} />
-      <section className="vd-map" aria-label="マップ">
-        {VOID_DECK_MAP.map((node) => {
-          const available = run.availableNodeIds.includes(node.id);
-          const completed = run.completedNodeIds.includes(node.id);
-          return (
-            <button
-              className={['vd-map-node', `vd-map-node--${node.type}`, available ? 'vd-map-node--available' : '', completed ? 'vd-map-node--completed' : ''].filter(Boolean).join(' ')}
-              type="button"
-              disabled={!available}
-              style={{ gridColumn: node.lane + 1, gridRow: node.row }}
-              onClick={() => onSelectNode(node.id)}
-              key={node.id}
-            >
-              <span>{node.label}</span>
-              <small>{node.id.toUpperCase()}</small>
-            </button>
-          );
-        })}
-      </section>
-      <section className="vd-panel vd-panel--compact vd-run-brief">
-        <span className="vd-kicker">現在のラン</span>
-        <p>選べるノードだけが明るく表示されます。強敵は遺物を得られますが、戦闘が重くなります。</p>
-        <RelicList relics={run.relics} />
-      </section>
-    </div>
-  );
-}
-
-function RelicList({ relics }: { relics: string[] }) {
-  if (relics.length === 0) return <p className="vd-muted">遺物なし</p>;
-  return (
-    <div className="vd-relic-list">
-      {relics.map((relicId) => {
-        const relic = getRelic(relicId);
-        return <span className="vd-relic-chip" title={relic.description} key={relicId}>{relic.name}</span>;
-      })}
-    </div>
   );
 }
 
@@ -615,8 +515,11 @@ function BattleScreen({
   onPlayCard,
   onEndTurn,
   motionReduced,
+  soundEnabled,
+  onToggleSound,
+  onReset,
 }: {
-  run: VoidDeckSave;
+  run: CardGameSave;
   eventBus: GameEventBus;
   selectedEnemyId: string | null;
   error: string | null;
@@ -624,6 +527,9 @@ function BattleScreen({
   onPlayCard: (index: number) => void;
   onEndTurn: () => void;
   motionReduced: boolean;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
+  onReset: () => void;
 }) {
   const battle = run.battle;
   if (!battle) return null;
@@ -632,7 +538,14 @@ function BattleScreen({
 
   return (
     <div className="vd-battle">
-      <RunHeader run={run} pileCounts={{ draw: battle.drawPile.length, discard: battle.discardPile.length }} compact />
+      <RunHeader
+        run={run}
+        soundEnabled={soundEnabled}
+        onToggleSound={onToggleSound}
+        onReset={onReset}
+        pileCounts={{ draw: battle.drawPile.length, discard: battle.discardPile.length }}
+        compact
+      />
       <div className="vd-combat-stage">
         {visualSnapshot && (
           <PhaserBattleView
@@ -656,7 +569,7 @@ function BattleScreen({
             {battle.enemies.map((enemy) => <EnemyPanel enemy={enemy} selected={enemy.id === selectedEnemy} onSelect={onSelectEnemy} key={enemy.id} />)}
           </section>
           <button className="vd-end-button" type="button" disabled={battle.phase !== 'player'} onClick={onEndTurn}>
-            <img src={voidDeckAssetUrl('images/ui/end-turn-plate.webp')} alt="" aria-hidden="true" />
+            <img src={cardGameAssetUrl('images/ui/end-turn-plate.webp')} alt="" aria-hidden="true" />
             <span>ターン終了</span>
           </button>
         </div>
@@ -682,111 +595,50 @@ function BattleScreen({
   );
 }
 
-function RewardScreen({ run, onChoose }: { run: VoidDeckSave; onChoose: (cardId: string | null) => void }) {
-  return (
-    <section className="vd-panel vd-panel--reward vd-screen-panel">
-      <span className="vd-kicker">戦闘報酬</span>
-      <h1>カードを1枚選ぶ</h1>
-      <p>ゴールド +{run.rewardGold}{run.rewardRelicId ? ` / 遺物「${getRelic(run.rewardRelicId).name}」` : ''}</p>
-      <div className="vd-rewards">
-        {run.rewardCards.map((cardId) => <CardView card={getCard(cardId)} disabled={false} index={0} onPlay={() => onChoose(cardId)} key={cardId} />)}
-      </div>
-      <button className="vd-secondary-button" type="button" onClick={() => onChoose(null)}>カードを取らずに進む</button>
-    </section>
-  );
-}
-
-function EventScreen({ run, onChoice }: { run: VoidDeckSave; onChoice: (choiceId: string) => void }) {
-  const event = run.activeEventId ? eventForNode(run.seed, run.activeNodeId ?? run.activeEventId) : null;
-  if (!event) return null;
-  return (
-    <section className="vd-panel vd-screen-panel vd-screen-panel--event">
-      <span className="vd-kicker">イベント</span>
-      <h1>{event.title}</h1>
-      <p>{event.body}</p>
-      <div className="vd-choice-list">
-        {event.choices.map((choice) => (
-          <button className="vd-choice-button" type="button" onClick={() => onChoice(choice.id)} key={choice.id}>
-            <strong>{choice.label}</strong>
-            <small>{choice.description}</small>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function RestScreen({ run, onHeal, onUpgrade }: { run: VoidDeckSave; onHeal: () => void; onUpgrade: () => void }) {
-  const upgradeIndex = firstUpgradeableCardIndex(run.deck);
-  const upgradeCardName = upgradeIndex >= 0 ? getCard(run.deck[upgradeIndex]).name : '強化できるカードなし';
-  return (
-    <section className="vd-panel vd-screen-panel vd-screen-panel--rest">
-      <span className="vd-kicker">休憩</span>
-      <h1>態勢を整える</h1>
-      <div className="vd-choice-list">
-        <button className="vd-choice-button" type="button" onClick={onHeal}>
-          <strong>修復する</strong>
-          <small>HPを22回復する。</small>
-        </button>
-        <button className="vd-choice-button" type="button" disabled={upgradeIndex < 0} onClick={onUpgrade}>
-          <strong>カードを強化する</strong>
-          <small>{upgradeCardName} を強化する。</small>
-        </button>
-      </div>
-    </section>
-  );
-}
-
-function ShopScreen({
+function BattleOverlay({
   run,
-  onBuyCard,
-  onBuyRelic,
-  onRemoveCard,
-  onLeave
+  onChooseReward,
+  onReturnToTitle
 }: {
-  run: VoidDeckSave;
-  onBuyCard: (cardId: string) => void;
-  onBuyRelic: () => void;
-  onRemoveCard: () => void;
-  onLeave: () => void;
+  run: CardGameSave;
+  onChooseReward: (cardId: string | null) => void;
+  onReturnToTitle: () => void;
 }) {
-  const offers = run.shopOffers;
-  if (!offers) return null;
-  const removable = run.deck.length > 1;
-  return (
-    <section className="vd-panel vd-screen-panel vd-screen-panel--shop">
-      <span className="vd-kicker">ショップ</span>
-      <h1>所持ゴールド {run.gold}</h1>
-      <div className="vd-shop-grid">
-        {offers.cardIds.map((cardId) => {
-          const bought = offers.boughtCardIds.includes(cardId);
-          return (
-            <button className="vd-shop-item" type="button" disabled={bought || run.gold < 45} onClick={() => onBuyCard(cardId)} key={cardId}>
-              <ShoppingBag />
-              <strong>{getCard(cardId).name}</strong>
-              <small>{bought ? '購入済み' : '45ゴールド'}</small>
-            </button>
-          );
-        })}
-        <button className="vd-shop-item" type="button" disabled={offers.boughtRelic || run.gold < 85 || run.relics.includes(offers.relicId)} onClick={onBuyRelic}>
-          <Gem />
-          <strong>{getRelic(offers.relicId).name}</strong>
-          <small>{offers.boughtRelic ? '購入済み' : '85ゴールド'}</small>
-        </button>
-        <button className="vd-shop-item" type="button" disabled={offers.removedCard || run.gold < 60 || !removable} onClick={onRemoveCard}>
-          <Trash2 />
-          <strong>カード削除</strong>
-          <small>{offers.removedCard ? '実行済み' : '60ゴールド'}</small>
-        </button>
+  if (!run.overlay) return null;
+
+  if (run.overlay === 'reward') {
+    return (
+      <div className="vd-overlay" role="presentation">
+        <section className="vd-modal vd-modal--reward" role="dialog" aria-modal="true" aria-labelledby="reward-title">
+          <span className="vd-kicker">戦闘報酬</span>
+          <h1 id="reward-title">カードを1枚選ぶ</h1>
+          <p>ゴールド +{run.rewardGold}</p>
+          <div className="vd-rewards">
+            {run.rewardCards.map((cardId) => <CardView card={getCard(cardId)} disabled={false} index={0} onPlay={() => onChooseReward(cardId)} key={cardId} />)}
+          </div>
+          <button className="vd-secondary-button" type="button" onClick={() => onChooseReward(null)}>カードを取らずに戻る</button>
+        </section>
       </div>
-      <button className="vd-primary-button" type="button" onClick={onLeave}>ショップを出る</button>
-    </section>
+    );
+  }
+
+  const victory = run.overlay === 'victory';
+  return (
+    <div className="vd-overlay" role="presentation">
+      <section className={`vd-modal vd-modal--result ${victory ? 'is-victory' : 'is-defeat'}`} role="dialog" aria-modal="true" aria-labelledby="result-title">
+        {victory ? <Sparkles className="vd-end-icon" /> : <Skull className="vd-end-icon" />}
+        <span className="vd-kicker">{victory ? 'ラン完了' : '敗北'}</span>
+        <h1 id="result-title">{victory ? '竜魔王を討ち果たした' : '力尽きた'}</h1>
+        <p>{victory ? '虚無の侵攻を退け、拠点に静寂を取り戻しました。' : '虚無の軍勢を退けきれず、探索はここで終わりを迎えました。'}</p>
+        <button className="vd-primary-button" type="button" onClick={onReturnToTitle}>タイトルへ戻る</button>
+      </section>
+    </div>
   );
 }
 
 export default function CardGameApp() {
-  const [run, setRun] = useState<VoidDeckSave>(EMPTY_RUN);
-  const [loadedSave, setLoadedSave] = useState<VoidDeckSave | null>(null);
+  const [run, setRun] = useState<CardGameSave>(EMPTY_RUN);
+  const [loadedSave, setLoadedSave] = useState<CardGameSave | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [selectedEnemyId, setSelectedEnemyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -797,7 +649,13 @@ export default function CardGameApp() {
   const visualEventBus = useMemo(() => createGameEventBus(), []);
 
   useEffect(() => {
-    const loaded = parseVoidDeckSave(window.localStorage.getItem(VOID_DECK_SAVE_KEY));
+    const currentSave = window.localStorage.getItem(CARD_GAME_SAVE_KEY);
+    const legacySave = currentSave ? null : window.localStorage.getItem(LEGACY_SAVE_KEY);
+    const loaded = parseCardGameSave(currentSave ?? legacySave);
+    if (loaded && legacySave) {
+      window.localStorage.setItem(CARD_GAME_SAVE_KEY, JSON.stringify(loaded));
+      window.localStorage.removeItem(LEGACY_SAVE_KEY);
+    }
     setMotionReduced(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     setLoadedSave(loaded);
     if (loaded && loaded.screen !== 'title') setRun(loaded);
@@ -806,7 +664,7 @@ export default function CardGameApp() {
 
   useEffect(() => {
     if (!hydrated || run.screen === 'title') return;
-    window.localStorage.setItem(VOID_DECK_SAVE_KEY, JSON.stringify(run));
+    window.localStorage.setItem(CARD_GAME_SAVE_KEY, JSON.stringify(run));
   }, [hydrated, run]);
 
   useEffect(() => () => {
@@ -831,7 +689,8 @@ export default function CardGameApp() {
   }
 
   function resetRun() {
-    window.localStorage.removeItem(VOID_DECK_SAVE_KEY);
+    window.localStorage.removeItem(CARD_GAME_SAVE_KEY);
+    window.localStorage.removeItem(LEGACY_SAVE_KEY);
     setRun(EMPTY_RUN);
     setLoadedSave(null);
     setSelectedEnemyId(null);
@@ -860,47 +719,54 @@ export default function CardGameApp() {
     });
   }
 
-  function selectNode(nodeId: string) {
-    const node = getMapNode(nodeId);
-    triggerFeedback(node.type === 'elite' || node.type === 'boss' ? 'danger' : 'map');
-    playSoundCue(node.type === 'shop' ? 'shop' : 'start', soundEnabled);
-    if (node.type === 'normal' || node.type === 'elite' || node.type === 'boss') {
-      const battle = createNodeBattle(run, node);
-      setSelectedEnemyId(battle.enemies[0]?.id ?? null);
-      setRun({ ...run, screen: 'battle', activeNodeId: nodeId, battle, rewardCards: [], rewardGold: 0, rewardRelicId: null });
-      return;
-    }
-    if (node.type === 'event') {
-      const event = eventForNode(run.seed, nodeId);
-      setRun({ ...run, screen: 'event', activeNodeId: nodeId, activeEventId: event.id });
-      return;
-    }
-    if (node.type === 'rest') {
-      setRun({ ...run, screen: 'rest', activeNodeId: nodeId });
-      return;
-    }
-    setRun({ ...run, screen: 'shop', activeNodeId: nodeId, shopOffers: createShopOffers(run.seed + node.row * 31, nodeId, run.relics) });
+  function startBattle(enemyId: RunEnemyId) {
+    if (enemyId === 'dragon-demon-boss' && !canChallengeBoss(run)) return;
+    const battle = createEnemyBattle(run, enemyId);
+    triggerFeedback(enemyId === 'dragon-demon-boss' ? 'danger' : 'map');
+    playSoundCue('start', soundEnabled);
+    setSelectedEnemyId(enemyId);
+    setRun({
+      ...run,
+      screen: 'battle',
+      overlay: null,
+      currentEnemyId: enemyId,
+      battle,
+      rewardCards: [],
+      rewardGold: 0
+    });
   }
 
   function transitionBattle(nextBattle: BattleState) {
     setError(null);
     setRun((current) => {
-      const activeNode = current.activeNodeId ? getMapNode(current.activeNodeId) : null;
-      if (nextBattle.phase === 'defeat') return { ...current, screen: 'defeat', battle: nextBattle, playerHp: 0 };
-      if (nextBattle.phase !== 'victory' || !activeNode) return { ...current, screen: 'battle', battle: nextBattle };
-
-      const healedHp = clampHp(nextBattle.player.hp + (current.relics.includes('repair-nanite') ? 4 : 0), current.playerMaxHp);
-      if (activeNode.type === 'boss') {
-        return finishActiveNode(current, { screen: 'victory', battle: nextBattle, playerHp: healedHp });
+      const enemyId = current.currentEnemyId;
+      if (nextBattle.phase === 'defeat') {
+        return { ...current, screen: 'battle', overlay: 'defeat', battle: nextBattle, playerHp: 0 };
       }
+      if (nextBattle.phase !== 'victory' || !enemyId) {
+        return { ...current, screen: 'battle', battle: nextBattle };
+      }
+
+      if (enemyId === 'dragon-demon-boss') {
+        return {
+          ...current,
+          screen: 'battle',
+          overlay: 'victory',
+          battle: nextBattle,
+          playerHp: nextBattle.player.hp
+        };
+      }
+
+      const progressed = resolveNormalBattleVictory(current, enemyId);
       return {
-        ...current,
-        screen: 'reward',
+        ...progressed,
+        screen: 'battle',
+        overlay: 'reward',
         battle: nextBattle,
-        playerHp: healedHp,
-        rewardCards: createCardReward(current.seed + activeNode.row * 41 + nextBattle.turn),
-        rewardGold: rewardGoldForNode(activeNode.type, current.relics),
-        rewardRelicId: rewardRelicForNode(activeNode.type, current.seed + activeNode.row * 53, current.relics)
+        playerHp: nextBattle.player.hp,
+        gold: current.gold + NORMAL_REWARD_GOLD,
+        rewardCards: createCardReward(current.seed + current.preparationCycle * 41 + nextBattle.turn),
+        rewardGold: NORMAL_REWARD_GOLD
       };
     });
   }
@@ -961,126 +827,89 @@ export default function CardGameApp() {
 
   function chooseReward(cardId: string | null) {
     setRun((current) => {
-      let next = { ...current, deck: cardId ? [...current.deck, cardId] : current.deck, gold: current.gold + current.rewardGold };
-      next = addRelicToRun(next, current.rewardRelicId);
-      return finishActiveNode(next);
+      const next = enterPreparationPhase({
+        ...current,
+        deck: cardId ? [...current.deck, cardId] : current.deck
+      });
+      return {
+        ...next,
+        overlay: null,
+        currentEnemyId: null,
+        battle: null,
+        rewardCards: [],
+        rewardGold: 0
+      };
     });
     triggerFeedback('reward');
     playSoundCue('reward', soundEnabled);
   }
 
-  function applyEventChoice(choiceId: string) {
-    setRun((current) => {
-      let next = { ...current };
-      if (choiceId === 'take-gold') next = { ...next, playerHp: clampHp(next.playerHp - 6, next.playerMaxHp), gold: next.gold + 55 };
-      if (choiceId === 'seal') next = { ...next, playerHp: clampHp(next.playerHp + 8, next.playerMaxHp) };
-      if (choiceId === 'take-card') next = { ...next, deck: [...next.deck, 'buffer-copy'] };
-      if (choiceId === 'take-heal') next = { ...next, playerHp: clampHp(next.playerHp + 12, next.playerMaxHp) };
-      if (choiceId === 'remove-card') next = { ...next, deck: removeFirstStarterCard(next.deck) };
-      if (choiceId === 'gain-relic') next = addRelicToRun({ ...next, playerHp: clampHp(next.playerHp - 10, next.playerMaxHp) }, rewardRelicForNode('elite', next.seed + 19, next.relics));
-      if (choiceId === 'take-credit') next = { ...next, gold: next.gold + 30 };
-      if (choiceId === 'install-tool') next = { ...next, deck: [...next.deck, 'zero-prick'] };
-      if (choiceId === 'force-through') next = addRelicToRun({ ...next, playerHp: clampHp(next.playerHp - 8, next.playerMaxHp) }, rewardRelicForNode('elite', next.seed + 29, next.relics));
-      if (choiceId === 'bypass') next = { ...next, gold: next.gold + 18 };
-      if (next.playerHp <= 0) return { ...next, screen: 'defeat' };
-      return finishActiveNode(next);
-    });
-    triggerFeedback(choiceId.includes('relic') || choiceId.includes('card') ? 'reward' : 'map');
-    playSoundCue('reward', soundEnabled);
+  function openRest() {
+    setRun((current) => ({ ...current, overlay: 'rest' }));
   }
 
-  function restHeal() {
-    setRun((current) => finishActiveNode(current, { playerHp: clampHp(current.playerHp + 22, current.playerMaxHp) }));
+  function confirmRest() {
+    setRun((current) => ({ ...useRest(current), overlay: null }));
     triggerFeedback('guard');
     playSoundCue('guard', soundEnabled);
   }
 
-  function restUpgrade() {
-    setRun((current) => finishActiveNode(current, { deck: upgradeDeckCard(current.deck, firstUpgradeableCardIndex(current.deck)) }));
-    triggerFeedback('reward');
-    playSoundCue('reward', soundEnabled);
+  function openShop() {
+    setRun((current) => ({ ...visitShop(current), overlay: 'shop' }));
+    playSoundCue('shop', soundEnabled);
   }
 
-  function buyShopCard(cardId: string) {
-    setRun((current) => {
-      if (!current.shopOffers || current.gold < 45 || current.shopOffers.boughtCardIds.includes(cardId)) return current;
-      return {
-        ...current,
-        gold: current.gold - 45,
-        deck: [...current.deck, cardId],
-        shopOffers: { ...current.shopOffers, boughtCardIds: [...current.shopOffers.boughtCardIds, cardId] }
-      };
-    });
+  function buyPreparationCard(cardId: string) {
+    setRun((current) => buyShopCard(current, cardId));
     triggerFeedback('reward');
     playSoundCue('shop', soundEnabled);
   }
 
-  function buyShopRelic() {
-    setRun((current) => {
-      if (!current.shopOffers || current.gold < 85 || current.shopOffers.boughtRelic || current.relics.includes(current.shopOffers.relicId)) return current;
-      const next = addRelicToRun({ ...current, gold: current.gold - 85 }, current.shopOffers.relicId);
-      return { ...next, shopOffers: { ...current.shopOffers, boughtRelic: true } };
-    });
-    triggerFeedback('reward');
-    playSoundCue('shop', soundEnabled);
-  }
-
-  function removeShopCard() {
-    setRun((current) => {
-      if (!current.shopOffers || current.gold < 60 || current.shopOffers.removedCard || current.deck.length <= 1) return current;
-      return {
-        ...current,
-        gold: current.gold - 60,
-        deck: removeFirstStarterCard(current.deck),
-        shopOffers: { ...current.shopOffers, removedCard: true }
-      };
-    });
-    triggerFeedback('guard');
-    playSoundCue('shop', soundEnabled);
-  }
-
-  if (!hydrated) return <section className="vd-shell"><div className="vd-panel">VOID DECKを読み込み中...</div></section>;
+  if (!hydrated) return <section className="vd-shell"><div className="vd-panel">CARD GAMEを読み込み中...</div></section>;
 
   return (
     <section
       className={`vd-shell vd-shell--${feedback}`}
-      style={{ '--vd-ruins': `url("${voidDeckAssetUrl('images/backgrounds/celestial-ruins.webp')}")` } as CSSProperties}
+      style={{
+        '--vd-ruins': `url("${cardGameAssetUrl('images/backgrounds/celestial-ruins.webp')}")`,
+        '--vd-title-art': `url("${cardGameAssetUrl('images/backgrounds/title-citadel.webp')}")`
+      } as CSSProperties}
     >
       {run.screen === 'title' && <TitleScreen hasSave={Boolean(loadedSave)} soundEnabled={soundEnabled} onStart={startRun} onResume={resumeRun} onToggleSound={toggleSound} />}
-      {run.screen === 'map' && <MapScreen run={run} soundEnabled={soundEnabled} onSelectNode={selectNode} onReset={resetRun} onToggleSound={toggleSound} />}
-      {run.screen === 'battle' && (
-        <BattleScreen
+      {run.screen === 'preparation' && (
+        <PreparationPhase
           run={run}
-          eventBus={visualEventBus}
-          selectedEnemyId={aliveSelectedEnemy}
-          error={error}
-          onSelectEnemy={setSelectedEnemyId}
-          onPlayCard={playHandCard}
-          onEndTurn={endTurn}
+          soundEnabled={soundEnabled}
           motionReduced={motionReduced}
+          onToggleSound={toggleSound}
+          onToggleMotion={() => setMotionReduced((current) => !current)}
+          onReset={resetRun}
+          onStartBattle={startBattle}
+          onOpenRest={openRest}
+          onConfirmRest={confirmRest}
+          onCancelRest={() => setRun((current) => ({ ...current, overlay: null }))}
+          onOpenShop={openShop}
+          onBuyCard={buyPreparationCard}
+          onCloseShop={() => setRun((current) => ({ ...current, overlay: null }))}
         />
       )}
-      {run.screen === 'reward' && <RewardScreen run={run} onChoose={chooseReward} />}
-      {run.screen === 'event' && <EventScreen run={run} onChoice={applyEventChoice} />}
-      {run.screen === 'rest' && <RestScreen run={run} onHeal={restHeal} onUpgrade={restUpgrade} />}
-      {run.screen === 'shop' && <ShopScreen run={run} onBuyCard={buyShopCard} onBuyRelic={buyShopRelic} onRemoveCard={removeShopCard} onLeave={() => setRun((current) => finishActiveNode(current))} />}
-      {run.screen === 'victory' && (
-        <section className="vd-panel vd-panel--end vd-screen-panel vd-screen-panel--victory">
-          <Sparkles className="vd-end-icon" />
-          <span className="vd-kicker">ラン完了</span>
-          <h1>虚無を封鎖した</h1>
-          <p>ボスを撃破し、フェーズ3の1 Actを踏破しました。</p>
-          <button className="vd-primary-button" type="button" onClick={startRun}>新しいラン</button>
-        </section>
-      )}
-      {run.screen === 'defeat' && (
-        <section className="vd-panel vd-panel--end vd-screen-panel vd-screen-panel--defeat">
-          <Skull className="vd-end-icon" />
-          <span className="vd-kicker">敗北</span>
-          <h1>信号途絶</h1>
-          <p>新しいランを始めるまで、進行状況は保存されます。</p>
-          <button className="vd-primary-button" type="button" onClick={startRun}>再挑戦</button>
-        </section>
+      {run.screen === 'battle' && (
+        <>
+          <BattleScreen
+            run={run}
+            eventBus={visualEventBus}
+            selectedEnemyId={aliveSelectedEnemy}
+            error={error}
+            onSelectEnemy={setSelectedEnemyId}
+            onPlayCard={playHandCard}
+            onEndTurn={endTurn}
+            motionReduced={motionReduced}
+            soundEnabled={soundEnabled}
+            onToggleSound={toggleSound}
+            onReset={resetRun}
+          />
+          <BattleOverlay run={run} onChooseReward={chooseReward} onReturnToTitle={resetRun} />
+        </>
       )}
     </section>
   );

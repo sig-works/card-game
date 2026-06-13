@@ -2,6 +2,56 @@ import type { EnemyDefinition } from '../types.ts';
 
 export const ENEMY_DEFINITIONS: EnemyDefinition[] = [
   {
+    id: 'imp',
+    name: '小悪魔',
+    rank: 'normal',
+    maxHp: 34,
+    description: '素早い爪撃と弱体化で隙を作る下級悪魔。',
+    intents: [
+      { id: 'claw', label: '爪撃 7', description: '7ダメージを与える。', damage: 7 },
+      { id: 'hex', label: '衰弱の印', description: '弱体を1付与する。', applyStatus: { status: 'weak', amount: 1 } },
+      { id: 'guard-claw', label: '攻撃 5 / 防御 5', description: '5ダメージを与え、5ブロックを得る。', damage: 5, block: 5 }
+    ]
+  },
+  {
+    id: 'demon-sorceress',
+    name: '魔術師',
+    rank: 'normal',
+    maxHp: 42,
+    description: '魔力障壁と呪詛を操る虚無の術師。',
+    intents: [
+      { id: 'ward', label: '魔力障壁 12', description: '12ブロックを得る。', block: 12 },
+      { id: 'curse', label: '脆弱の呪い', description: '脆弱を2付与する。', applyStatus: { status: 'vulnerable', amount: 2 } },
+      { id: 'bolt', label: '魔弾 10', description: '10ダメージを与える。', damage: 10 }
+    ]
+  },
+  {
+    id: 'demon-warrior',
+    name: '魔戦士',
+    rank: 'normal',
+    maxHp: 48,
+    description: '重い斬撃と堅牢な構えを切り替える前衛。',
+    intents: [
+      { id: 'cleave', label: '大斬撃 12', description: '12ダメージを与える。', damage: 12 },
+      { id: 'brace', label: '防御 10', description: '10ブロックを得る。', block: 10 },
+      { id: 'battle-focus', label: '集中 / 防御', description: '集中を1、6ブロックを得る。', block: 6, selfStatus: { status: 'focus', amount: 1 } }
+    ]
+  },
+  {
+    id: 'dragon-demon-boss',
+    name: '竜魔王',
+    rank: 'boss',
+    maxHp: 96,
+    description: '三つの封印の先で待つ、虚無に堕ちた竜王。',
+    intents: [
+      { id: 'scale-wall', label: '竜鱗 20', description: '20ブロックを得る。', block: 20 },
+      { id: 'void-roar', label: '虚無の咆哮', description: '弱体を1付与する。', applyStatus: { status: 'weak', amount: 1 } },
+      { id: 'dragon-hammer', label: '竜槌 22', description: '22ダメージを与える。', damage: 22 },
+      { id: 'blood-flame', label: '血炎 3', description: '出血を3付与する。', applyStatus: { status: 'bleed', amount: 3 } },
+      { id: 'dominion', label: '集中 / 防御', description: '集中を1、10ブロックを得る。', block: 10, selfStatus: { status: 'focus', amount: 1 } }
+    ]
+  },
+  {
     id: 'glitch-scout',
     name: 'グリッチ偵察機',
     rank: 'normal',

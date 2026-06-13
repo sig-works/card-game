@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import { voidDeckAssetUrl } from '../asset-registry.ts';
+import { cardGameAssetUrl } from '../asset-registry.ts';
 import type { GameEventBus } from './gameEvents.ts';
 import type { BattleVisualSnapshot } from './types/phaserEvents.ts';
 
@@ -32,7 +32,7 @@ export function PhaserBattleView({
         parent: host,
         eventBus,
         snapshot: initialSnapshotRef.current,
-        assetBaseUrl: voidDeckAssetUrl(''),
+        assetBaseUrl: cardGameAssetUrl(''),
         reducedMotion
       });
 

@@ -1,6 +1,6 @@
 import type { MapNodeDefinition } from '../types.ts';
 
-export const VOID_DECK_MAP: MapNodeDefinition[] = [
+export const CARD_GAME_MAP: MapNodeDefinition[] = [
   { id: 'n01', row: 1, lane: 1, type: 'normal', label: '通常戦', next: ['n03', 'n04'] },
   { id: 'n02', row: 1, lane: 3, type: 'normal', label: '通常戦', next: ['n04', 'n05'] },
   { id: 'n03', row: 2, lane: 0, type: 'event', label: 'イベント', next: ['n06'] },
@@ -19,7 +19,7 @@ export const VOID_DECK_MAP: MapNodeDefinition[] = [
 export const START_NODE_IDS = ['n01', 'n02'];
 
 export function getMapNode(nodeId: string) {
-  const node = VOID_DECK_MAP.find((candidate) => candidate.id === nodeId);
+  const node = CARD_GAME_MAP.find((candidate) => candidate.id === nodeId);
   if (!node) throw new Error(`Unknown map node: ${nodeId}`);
   return node;
 }

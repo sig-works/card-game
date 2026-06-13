@@ -106,16 +106,29 @@ function startPlayerTurn(state: BattleState) {
   if (state.player.hp <= 0) state.phase = 'defeat';
 }
 
-function createEnemyState(enemyId: string, seed: number): EnemyState {
+export function getScaledEnemyStats(enemy: Pick<ReturnType<typeof getEnemy>, 'maxHp'>, level: number) {
+  const normalizedLevel = Math.max(1, Math.floor(level));
+  const levelOffset = normalizedLevel - 1;
+  return {
+    level: normalizedLevel,
+    maxHp: Math.round(enemy.maxHp * (1 + levelOffset * 0.15)),
+    attackBonus: Math.floor(levelOffset / 2)
+  };
+}
+
+function createEnemyState(enemyId: string, seed: number, level: number): EnemyState {
   const enemy = getEnemy(enemyId);
+  const scaled = getScaledEnemyStats(enemy, level);
   return {
     id: enemy.id,
     name: enemy.name,
-    hp: enemy.maxHp,
-    maxHp: enemy.maxHp,
+    hp: scaled.maxHp,
+    maxHp: scaled.maxHp,
     block: 0,
     statuses: {},
-    intentIndex: seed % enemy.intents.length
+    intentIndex: seed % enemy.intents.length,
+    level: scaled.level,
+    attackBonus: scaled.attackBonus
   };
 }
 
@@ -123,12 +136,14 @@ export function createBattle({
   seed = 1,
   deck = STARTER_DECK,
   enemyIds,
+  enemyLevel = 1,
   playerHp = STARTING_HP,
   playerMaxHp = STARTING_HP
 }: {
   seed?: number;
   deck?: string[];
   enemyIds: string[];
+  enemyLevel?: number;
   playerHp?: number;
   playerMaxHp?: number;
 }): BattleState {
@@ -145,7 +160,7 @@ export function createBattle({
       maxEnergy: STARTING_ENERGY,
       statuses: {}
     },
-    enemies: enemyIds.map((enemyId, index) => createEnemyState(enemyId, seed + index)),
+    enemies: enemyIds.map((enemyId, index) => createEnemyState(enemyId, seed + index, enemyLevel)),
     deck: [...deck],
     drawPile: shuffled.items,
     hand: [],
@@ -159,7 +174,10 @@ export function createBattle({
 
 export function getEnemyIntent(enemy: EnemyState) {
   const definition = getEnemy(enemy.id);
-  return definition.intents[enemy.intentIndex % definition.intents.length];
+  const intent = definition.intents[enemy.intentIndex % definition.intents.length];
+  return intent.damage
+    ? { ...intent, damage: intent.damage + enemy.attackBonus }
+    : intent;
 }
 
 function firstAliveTarget(state: BattleState) {

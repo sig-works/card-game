@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 
+import { phaserAssetUrl } from '../assetUrls.ts';
 import type { GameEventBus } from '../gameEvents.ts';
 import type { BattleVisualSnapshot } from '../types/phaserEvents.ts';
 
@@ -47,37 +48,39 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload() {
-    this.load.svg('void-core', `${this.sceneData.assetBaseUrl}/images/void-core.svg`);
-    this.load.svg('enemy-sigil', `${this.sceneData.assetBaseUrl}/icons/enemy-sigil.svg`);
-    this.load.image('battle-background', `${this.sceneData.assetBaseUrl}/images/backgrounds/celestial-ruins.webp`);
-    this.load.image('player-valkyrie', `${this.sceneData.assetBaseUrl}/images/player/valkyrie.png`);
-    this.load.image('player-valkyrie-attack', `${this.sceneData.assetBaseUrl}/images/player/valkyrie-attack.png`);
-    this.load.image('player-valkyrie-special', `${this.sceneData.assetBaseUrl}/images/player/valkyrie-special.png`);
-    this.load.image('player-valkyrie-hit', `${this.sceneData.assetBaseUrl}/images/player/valkyrie-hit.png`);
-    this.load.image('player-valkyrie-low-hp', `${this.sceneData.assetBaseUrl}/images/player/valkyrie-low-hp.png`);
+    const assetUrl = (path: string) => phaserAssetUrl(this.sceneData.assetBaseUrl, path);
+
+    this.load.svg('card-game-core', assetUrl('images/card-game-core.svg'));
+    this.load.svg('enemy-sigil', assetUrl('icons/enemy-sigil.svg'));
+    this.load.image('battle-background', assetUrl('images/backgrounds/celestial-ruins.webp'));
+    this.load.image('player-valkyrie', assetUrl('images/player/valkyrie.png'));
+    this.load.image('player-valkyrie-attack', assetUrl('images/player/valkyrie-attack.png'));
+    this.load.image('player-valkyrie-special', assetUrl('images/player/valkyrie-special.png'));
+    this.load.image('player-valkyrie-hit', assetUrl('images/player/valkyrie-hit.png'));
+    this.load.image('player-valkyrie-low-hp', assetUrl('images/player/valkyrie-low-hp.png'));
     PLAYER_CARD_ACTION_IMAGES.forEach((cardAction) => {
-      this.load.image(`player-card-${cardAction}`, `${this.sceneData.assetBaseUrl}/images/player/valkyrie-card-${cardAction}.png`);
+      this.load.image(`player-card-${cardAction}`, assetUrl(`images/player/valkyrie-card-${cardAction}.png`));
     });
-    this.load.image('enemy-imp', `${this.sceneData.assetBaseUrl}/images/enemies/imp.png`);
-    this.load.image('enemy-imp-attack', `${this.sceneData.assetBaseUrl}/images/enemies/imp-attack.png`);
-    this.load.image('enemy-imp-special', `${this.sceneData.assetBaseUrl}/images/enemies/imp-special.png`);
-    this.load.image('enemy-imp-hit', `${this.sceneData.assetBaseUrl}/images/enemies/imp-hit.png`);
-    this.load.image('enemy-imp-low-hp', `${this.sceneData.assetBaseUrl}/images/enemies/imp-low-hp.png`);
-    this.load.image('enemy-demon-sorceress', `${this.sceneData.assetBaseUrl}/images/enemies/demon-sorceress.png`);
-    this.load.image('enemy-demon-sorceress-attack', `${this.sceneData.assetBaseUrl}/images/enemies/demon-sorceress-attack.png`);
-    this.load.image('enemy-demon-sorceress-special', `${this.sceneData.assetBaseUrl}/images/enemies/demon-sorceress-special.png`);
-    this.load.image('enemy-demon-sorceress-hit', `${this.sceneData.assetBaseUrl}/images/enemies/demon-sorceress-hit.png`);
-    this.load.image('enemy-demon-sorceress-low-hp', `${this.sceneData.assetBaseUrl}/images/enemies/demon-sorceress-low-hp.png`);
-    this.load.image('enemy-demon-warrior', `${this.sceneData.assetBaseUrl}/images/enemies/demon-warrior.png`);
-    this.load.image('enemy-demon-warrior-attack', `${this.sceneData.assetBaseUrl}/images/enemies/demon-warrior-attack.png`);
-    this.load.image('enemy-demon-warrior-special', `${this.sceneData.assetBaseUrl}/images/enemies/demon-warrior-special.png`);
-    this.load.image('enemy-demon-warrior-hit', `${this.sceneData.assetBaseUrl}/images/enemies/demon-warrior-hit.png`);
-    this.load.image('enemy-demon-warrior-low-hp', `${this.sceneData.assetBaseUrl}/images/enemies/demon-warrior-low-hp.png`);
-    this.load.image('enemy-dragon-demon-boss', `${this.sceneData.assetBaseUrl}/images/enemies/dragon-demon-boss.png`);
-    this.load.image('enemy-dragon-demon-boss-attack', `${this.sceneData.assetBaseUrl}/images/enemies/dragon-demon-boss-attack.png`);
-    this.load.image('enemy-dragon-demon-boss-special', `${this.sceneData.assetBaseUrl}/images/enemies/dragon-demon-boss-special.png`);
-    this.load.image('enemy-dragon-demon-boss-hit', `${this.sceneData.assetBaseUrl}/images/enemies/dragon-demon-boss-hit.png`);
-    this.load.image('enemy-dragon-demon-boss-low-hp', `${this.sceneData.assetBaseUrl}/images/enemies/dragon-demon-boss-low-hp.png`);
+    this.load.image('enemy-imp', assetUrl('images/enemies/imp.png'));
+    this.load.image('enemy-imp-attack', assetUrl('images/enemies/imp-attack.png'));
+    this.load.image('enemy-imp-special', assetUrl('images/enemies/imp-special.png'));
+    this.load.image('enemy-imp-hit', assetUrl('images/enemies/imp-hit.png'));
+    this.load.image('enemy-imp-low-hp', assetUrl('images/enemies/imp-low-hp.png'));
+    this.load.image('enemy-demon-sorceress', assetUrl('images/enemies/demon-sorceress.png'));
+    this.load.image('enemy-demon-sorceress-attack', assetUrl('images/enemies/demon-sorceress-attack.png'));
+    this.load.image('enemy-demon-sorceress-special', assetUrl('images/enemies/demon-sorceress-special.png'));
+    this.load.image('enemy-demon-sorceress-hit', assetUrl('images/enemies/demon-sorceress-hit.png'));
+    this.load.image('enemy-demon-sorceress-low-hp', assetUrl('images/enemies/demon-sorceress-low-hp.png'));
+    this.load.image('enemy-demon-warrior', assetUrl('images/enemies/demon-warrior.png'));
+    this.load.image('enemy-demon-warrior-attack', assetUrl('images/enemies/demon-warrior-attack.png'));
+    this.load.image('enemy-demon-warrior-special', assetUrl('images/enemies/demon-warrior-special.png'));
+    this.load.image('enemy-demon-warrior-hit', assetUrl('images/enemies/demon-warrior-hit.png'));
+    this.load.image('enemy-demon-warrior-low-hp', assetUrl('images/enemies/demon-warrior-low-hp.png'));
+    this.load.image('enemy-dragon-demon-boss', assetUrl('images/enemies/dragon-demon-boss.png'));
+    this.load.image('enemy-dragon-demon-boss-attack', assetUrl('images/enemies/dragon-demon-boss-attack.png'));
+    this.load.image('enemy-dragon-demon-boss-special', assetUrl('images/enemies/dragon-demon-boss-special.png'));
+    this.load.image('enemy-dragon-demon-boss-hit', assetUrl('images/enemies/dragon-demon-boss-hit.png'));
+    this.load.image('enemy-dragon-demon-boss-low-hp', assetUrl('images/enemies/dragon-demon-boss-low-hp.png'));
   }
 
   create() {

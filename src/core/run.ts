@@ -1,111 +1,132 @@
-import { REWARD_CARD_POOL, STARTER_DECK, baseCardId, isUpgradedCardId } from '../data/cards.ts';
-import { getEventByIndex } from '../data/events.ts';
-import { getMapNode, START_NODE_IDS, VOID_DECK_MAP } from '../data/map.ts';
-import { RELIC_POOL } from '../data/relics.ts';
+import { REWARD_CARD_POOL, STARTER_DECK } from '../data/cards.ts';
 import { shuffle } from '../random/seeded.ts';
-import type { MapNodeDefinition } from '../types.ts';
+import type { NormalEnemyId } from '../types.ts';
 
 export const STARTING_GOLD = 50;
 export const NORMAL_REWARD_GOLD = 22;
-export const ELITE_REWARD_GOLD = 36;
-export const COIN_ECHO_BONUS_GOLD = 8;
+export const SHOP_CARD_PRICE = 45;
+export const NORMAL_ENEMY_IDS: NormalEnemyId[] = ['imp', 'demon-sorceress', 'demon-warrior'];
 
-export function createInitialRunState(seed: number) {
+export type EnemyLevels = Record<NormalEnemyId, number>;
+
+export interface ShopInventory {
+  cycle: number;
+  cardIds: string[];
+  boughtCardIds: string[];
+}
+
+export interface PreparationRunState {
+  seed: number;
+  screen: 'title' | 'preparation' | 'battle';
+  preparationCycle: number;
+  shopVisitedCycle: number | null;
+  shopInventory: ShopInventory;
+  playerHp: number;
+  playerMaxHp: number;
+  deck: string[];
+  gold: number;
+  clearedEnemyIds: NormalEnemyId[];
+  enemyLevels: EnemyLevels;
+  restUsed: boolean;
+}
+
+export function createShopInventory(seed: number, cycle: number): ShopInventory {
   return {
-    version: 2,
-    seed,
-    screen: 'map' as const,
-    currentNodeId: null,
-    activeNodeId: null,
-    availableNodeIds: [...START_NODE_IDS],
-    completedNodeIds: [],
-    deck: [...STARTER_DECK],
-    gold: STARTING_GOLD,
-    relics: [],
-    playerHp: 70,
-    playerMaxHp: 70,
-    battle: null,
-    rewardCards: [],
-    rewardGold: 0,
-    rewardRelicId: null,
-    activeEventId: null,
-    shopOffers: null
+    cycle,
+    cardIds: shuffle(REWARD_CARD_POOL, seed + cycle * 97).items.slice(0, 3),
+    boughtCardIds: []
   };
 }
 
-export function completeMapNode({
-  availableNodeIds,
-  completedNodeIds,
-  nodeId
-}: {
-  availableNodeIds: string[];
-  completedNodeIds: string[];
-  nodeId: string;
-}) {
-  const node = getMapNode(nodeId);
-  const completed = [...new Set([...completedNodeIds, nodeId])];
-  const next = node.next.filter((id) => !completed.includes(id));
-  return [...new Set(next)];
-}
-
-export function rewardGoldForNode(type: MapNodeDefinition['type'], relics: string[]) {
-  const base = type === 'elite' ? ELITE_REWARD_GOLD : type === 'boss' ? 0 : NORMAL_REWARD_GOLD;
-  return base + (relics.includes('coin-echo') && (type === 'normal' || type === 'elite') ? COIN_ECHO_BONUS_GOLD : 0);
-}
-
-export function rewardRelicForNode(type: MapNodeDefinition['type'], seed: number, ownedRelics: string[]) {
-  if (type !== 'elite') return null;
-  return chooseRelic(seed, ownedRelics);
+export function createInitialRunState(seed: number) {
+  const preparationCycle = 1;
+  return {
+    version: 3,
+    seed,
+    screen: 'preparation' as const,
+    overlay: null,
+    preparationCycle,
+    shopVisitedCycle: null,
+    shopInventory: createShopInventory(seed, preparationCycle),
+    deck: [...STARTER_DECK],
+    gold: STARTING_GOLD,
+    playerHp: 70,
+    playerMaxHp: 70,
+    clearedEnemyIds: [] as NormalEnemyId[],
+    enemyLevels: {
+      imp: 1,
+      'demon-sorceress': 1,
+      'demon-warrior': 1
+    },
+    restUsed: false,
+    currentEnemyId: null,
+    battle: null,
+    rewardCards: [] as string[],
+    rewardGold: 0
+  };
 }
 
 export function createCardReward(seed: number) {
-  const shuffled = shuffle(REWARD_CARD_POOL, seed);
-  return shuffled.items.slice(0, 3);
+  return shuffle(REWARD_CARD_POOL, seed).items.slice(0, 3);
 }
 
-export function chooseRelic(seed: number, ownedRelics: string[]) {
-  const pool = RELIC_POOL.filter((relicId) => !ownedRelics.includes(relicId));
-  if (pool.length === 0) return null;
-  return shuffle(pool, seed).items[0] ?? null;
+export function canChallengeBoss(run: Pick<PreparationRunState, 'clearedEnemyIds'>) {
+  return NORMAL_ENEMY_IDS.every((enemyId) => run.clearedEnemyIds.includes(enemyId));
 }
 
-export function createShopOffers(seed: number, nodeId: string, ownedRelics: string[]) {
+export function canUseRest(run: Pick<PreparationRunState, 'restUsed' | 'playerHp' | 'playerMaxHp'>) {
+  return !run.restUsed && run.playerHp < run.playerMaxHp;
+}
+
+export function useRest<T extends PreparationRunState>(run: T): T {
+  if (!canUseRest(run)) return run;
+  return { ...run, playerHp: run.playerMaxHp, restUsed: true };
+}
+
+export function canVisitShop(run: Pick<PreparationRunState, 'preparationCycle' | 'shopVisitedCycle'>) {
+  return run.shopVisitedCycle !== run.preparationCycle;
+}
+
+export function visitShop<T extends PreparationRunState>(run: T): T {
+  if (!canVisitShop(run)) return run;
+  return { ...run, shopVisitedCycle: run.preparationCycle };
+}
+
+export function buyShopCard<T extends PreparationRunState>(run: T, cardId: string): T {
+  if (
+    run.gold < SHOP_CARD_PRICE ||
+    !run.shopInventory.cardIds.includes(cardId) ||
+    run.shopInventory.boughtCardIds.includes(cardId)
+  ) return run;
+
   return {
-    nodeId,
-    cardIds: shuffle(REWARD_CARD_POOL, seed + nodeId.length).items.slice(0, 3),
-    relicId: chooseRelic(seed + 71, ownedRelics) ?? 'glass-cache',
-    boughtCardIds: [],
-    boughtRelic: false,
-    removedCard: false
+    ...run,
+    gold: run.gold - SHOP_CARD_PRICE,
+    deck: [...run.deck, cardId],
+    shopInventory: {
+      ...run.shopInventory,
+      boughtCardIds: [...run.shopInventory.boughtCardIds, cardId]
+    }
   };
 }
 
-export function eventForNode(seed: number, nodeId: string) {
-  const index = Math.abs(seed + nodeId.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0));
-  return getEventByIndex(index);
+export function enterPreparationPhase<T extends PreparationRunState>(run: T): T {
+  const preparationCycle = run.preparationCycle + 1;
+  return {
+    ...run,
+    screen: 'preparation',
+    preparationCycle,
+    shopInventory: createShopInventory(run.seed, preparationCycle)
+  };
 }
 
-export function firstUpgradeableCardIndex(deck: string[]) {
-  return deck.findIndex((cardId) => !isUpgradedCardId(cardId) && baseCardId(cardId) !== 'ghost-key');
+export function resolveNormalBattleVictory<T extends PreparationRunState>(run: T, enemyId: NormalEnemyId): T {
+  return {
+    ...run,
+    clearedEnemyIds: [...new Set([...run.clearedEnemyIds, enemyId])],
+    enemyLevels: {
+      ...run.enemyLevels,
+      [enemyId]: run.enemyLevels[enemyId] + 1
+    }
+  };
 }
-
-export function upgradeDeckCard(deck: string[], index: number) {
-  if (index < 0 || index >= deck.length || isUpgradedCardId(deck[index])) return deck;
-  const next = [...deck];
-  next[index] = `${baseCardId(next[index])}__up`;
-  return next;
-}
-
-export function removeFirstStarterCard(deck: string[]) {
-  const index = deck.findIndex((cardId) => ['edge-cut', 'guard-loop', 'signal-scan'].includes(baseCardId(cardId)));
-  if (index < 0 || deck.length <= 1) return deck;
-  return deck.filter((_, candidateIndex) => candidateIndex !== index);
-}
-
-export function nodeProgressLabel(nodeId: string | null) {
-  if (!nodeId) return '開始前';
-  const node = getMapNode(nodeId);
-  return `${node.row}列目 / ${node.label}`;
-}
-
-export { VOID_DECK_MAP, getMapNode };

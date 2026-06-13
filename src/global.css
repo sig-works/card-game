@@ -1,6 +1,6 @@
 :root {
   color-scheme: dark;
-  font-family: Bahnschrift, 'Segoe UI', sans-serif;
+  font-family: 'Yu Gothic UI', Meiryo, sans-serif;
   background: #030712;
   color: #e6f3ff;
   --color-border: #334155;
@@ -38,23 +38,17 @@ button {
 
 #root {
   min-height: 100vh;
-  padding: clamp(0.35rem, 1vw, 0.75rem);
+  min-height: 100dvh;
 }
 
 .vd-shell {
-  min-height: calc(100vh - clamp(0.7rem, 2vw, 1.5rem));
-  min-height: calc(100dvh - clamp(0.7rem, 2vw, 1.5rem));
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 @media (max-width: 720px) {
-  #root {
-    padding: 0;
-  }
-
   .vd-shell {
     min-height: 100vh;
     min-height: 100dvh;
-    border: 0;
-    border-radius: 0;
   }
 }

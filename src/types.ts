@@ -3,7 +3,11 @@ export type CardRarity = 'starter' | 'common' | 'uncommon' | 'rare' | 'temporary
 export type StatusId = 'weak' | 'vulnerable' | 'bleed' | 'focus';
 export type CombatPhase = 'player' | 'enemy' | 'victory' | 'defeat';
 export type MapNodeType = 'normal' | 'elite' | 'event' | 'rest' | 'shop' | 'boss';
-export type RunScreen = 'title' | 'map' | 'battle' | 'reward' | 'event' | 'rest' | 'shop' | 'victory' | 'defeat';
+export type RunScreen = 'title' | 'preparation' | 'battle';
+export type NormalEnemyId = 'imp' | 'demon-sorceress' | 'demon-warrior';
+export type RunEnemyId = NormalEnemyId | 'dragon-demon-boss';
+export type PreparationNodeId = 'rest' | 'shop' | RunEnemyId;
+export type RunOverlay = 'rest' | 'shop' | 'reward' | 'victory' | 'defeat' | null;
 
 export interface StatusBag {
   weak?: number;
@@ -72,6 +76,8 @@ export interface EnemyState extends FighterState {
   id: string;
   name: string;
   intentIndex: number;
+  level: number;
+  attackBonus: number;
 }
 
 export interface BattleState {

@@ -1,73 +1,97 @@
-import type { BattleState } from '../types.ts';
-import type { RunScreen } from '../types.ts';
+import type { BattleState, NormalEnemyId, RunEnemyId, RunOverlay, RunScreen } from '../types.ts';
+import type { EnemyLevels, ShopInventory } from '../core/run.ts';
 
-export const VOID_DECK_SAVE_KEY = 'void-deck-save-v1';
-export const VOID_DECK_SAVE_VERSION = 2;
+export const CARD_GAME_SAVE_KEY = 'card-game-save-v1';
+export const LEGACY_SAVE_KEY = 'void-deck-save-v1';
+export const CARD_GAME_SAVE_VERSION = 3;
 
-export interface VoidDeckSave {
+export interface CardGameSave {
   version: number;
   seed: number;
   screen: RunScreen;
-  currentNodeId: string | null;
-  activeNodeId: string | null;
-  availableNodeIds: string[];
-  completedNodeIds: string[];
+  overlay: RunOverlay;
+  preparationCycle: number;
+  shopVisitedCycle: number | null;
+  shopInventory: ShopInventory;
   deck: string[];
   gold: number;
-  relics: string[];
   playerHp: number;
   playerMaxHp: number;
+  clearedEnemyIds: NormalEnemyId[];
+  enemyLevels: EnemyLevels;
+  restUsed: boolean;
+  currentEnemyId: RunEnemyId | null;
   battle: BattleState | null;
   rewardCards: string[];
   rewardGold: number;
-  rewardRelicId: string | null;
-  activeEventId: string | null;
-  shopOffers: {
-    nodeId: string;
-    cardIds: string[];
-    relicId: string;
-    boughtCardIds: string[];
-    boughtRelic: boolean;
-    removedCard: boolean;
-  } | null;
 }
 
-export function parseVoidDeckSave(value: string | null): VoidDeckSave | null {
+const NORMAL_ENEMY_IDS: NormalEnemyId[] = ['imp', 'demon-sorceress', 'demon-warrior'];
+const RUN_ENEMY_IDS: RunEnemyId[] = [...NORMAL_ENEMY_IDS, 'dragon-demon-boss'];
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isEnemyLevels(value: unknown): value is EnemyLevels {
+  if (!value || typeof value !== 'object') return false;
+  const levels = value as Partial<EnemyLevels>;
+  return NORMAL_ENEMY_IDS.every((enemyId) => Number.isInteger(levels[enemyId]) && (levels[enemyId] ?? 0) >= 1);
+}
+
+function isShopInventory(value: unknown): value is ShopInventory {
+  if (!value || typeof value !== 'object') return false;
+  const inventory = value as Partial<ShopInventory>;
+  return Number.isInteger(inventory.cycle)
+    && isStringArray(inventory.cardIds)
+    && isStringArray(inventory.boughtCardIds);
+}
+
+export function parseCardGameSave(value: string | null): CardGameSave | null {
   if (!value) return null;
   try {
-    const parsed = JSON.parse(value) as Partial<VoidDeckSave>;
+    const parsed = JSON.parse(value) as Partial<CardGameSave>;
     if (
-      parsed.version !== VOID_DECK_SAVE_VERSION ||
+      parsed.version !== CARD_GAME_SAVE_VERSION ||
       typeof parsed.seed !== 'number' ||
-      !Array.isArray(parsed.deck) ||
-      !Array.isArray(parsed.rewardCards) ||
-      !Array.isArray(parsed.availableNodeIds) ||
-      !Array.isArray(parsed.completedNodeIds) ||
-      !Array.isArray(parsed.relics) ||
+      !['title', 'preparation', 'battle'].includes(parsed.screen ?? '') ||
+      ![null, 'rest', 'shop', 'reward', 'victory', 'defeat'].includes(parsed.overlay ?? null) ||
+      !Number.isInteger(parsed.preparationCycle) ||
+      (parsed.shopVisitedCycle !== null && parsed.shopVisitedCycle !== undefined && !Number.isInteger(parsed.shopVisitedCycle)) ||
+      !isShopInventory(parsed.shopInventory) ||
+      !isStringArray(parsed.deck) ||
+      !isStringArray(parsed.rewardCards) ||
+      !isStringArray(parsed.clearedEnemyIds) ||
+      !parsed.clearedEnemyIds.every((enemyId) => NORMAL_ENEMY_IDS.includes(enemyId as NormalEnemyId)) ||
+      !isEnemyLevels(parsed.enemyLevels) ||
       typeof parsed.gold !== 'number' ||
       typeof parsed.playerHp !== 'number' ||
       typeof parsed.playerMaxHp !== 'number' ||
-      !parsed.screen
+      typeof parsed.restUsed !== 'boolean' ||
+      (parsed.currentEnemyId !== null && parsed.currentEnemyId !== undefined && !RUN_ENEMY_IDS.includes(parsed.currentEnemyId))
     ) return null;
+
+    const screen = parsed.screen as RunScreen;
+    const preparationCycle = parsed.preparationCycle as number;
     return {
-      version: VOID_DECK_SAVE_VERSION,
+      version: CARD_GAME_SAVE_VERSION,
       seed: parsed.seed,
-      screen: parsed.screen,
-      currentNodeId: parsed.currentNodeId ?? null,
-      activeNodeId: parsed.activeNodeId ?? null,
-      availableNodeIds: parsed.availableNodeIds,
-      completedNodeIds: parsed.completedNodeIds,
+      screen,
+      overlay: parsed.overlay ?? null,
+      preparationCycle,
+      shopVisitedCycle: parsed.shopVisitedCycle ?? null,
+      shopInventory: parsed.shopInventory,
       deck: parsed.deck,
       gold: parsed.gold,
-      relics: parsed.relics,
       playerHp: parsed.playerHp,
       playerMaxHp: parsed.playerMaxHp,
+      clearedEnemyIds: parsed.clearedEnemyIds as NormalEnemyId[],
+      enemyLevels: parsed.enemyLevels,
+      restUsed: parsed.restUsed,
+      currentEnemyId: parsed.currentEnemyId ?? null,
       battle: parsed.battle ?? null,
       rewardCards: parsed.rewardCards,
-      rewardGold: parsed.rewardGold ?? 0,
-      rewardRelicId: parsed.rewardRelicId ?? null,
-      activeEventId: parsed.activeEventId ?? null,
-      shopOffers: parsed.shopOffers ?? null
+      rewardGold: parsed.rewardGold ?? 0
     };
   } catch {
     return null;
