@@ -9,6 +9,7 @@ export interface BattleSceneData {
   snapshot: BattleVisualSnapshot;
   assetBaseUrl: string;
   reducedMotion: boolean;
+  pixelRatio: number;
 }
 
 const PLAYER_CARD_ACTION_IMAGES = [

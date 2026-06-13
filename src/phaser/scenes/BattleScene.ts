@@ -118,12 +118,14 @@ export class BattleScene extends Phaser.Scene {
   private eventBus!: GameEventBus;
   private snapshot!: BattleVisualSnapshot;
   private reducedMotion = false;
+  private pixelRatio = 1;
   private unsubscribe: (() => void) | null = null;
   private playerView!: Phaser.GameObjects.Container;
   private playerPoseSprites: Partial<Record<PlayerPose, Phaser.GameObjects.Image>> = {};
   private playerCardActionSprites = new Map<string, Phaser.GameObjects.Image>();
   private playerActivePose: PlayerPose = 'idle';
   private playerActionActive = false;
+  private playerActionVersion = 0;
   private enemyViews = new Map<string, Phaser.GameObjects.Container>();
   private backgroundImage: Phaser.GameObjects.Image | null = null;
   private background!: Phaser.GameObjects.Graphics;
@@ -138,6 +140,7 @@ export class BattleScene extends Phaser.Scene {
     this.eventBus = data.eventBus;
     this.snapshot = data.snapshot;
     this.reducedMotion = data.reducedMotion;
+    this.pixelRatio = data.pixelRatio;
   }
 
   create() {
@@ -272,7 +275,14 @@ export class BattleScene extends Phaser.Scene {
     return sprite;
   }
 
-  private restorePlayerBasePose() {
+  private beginPlayerAction() {
+    this.playerActionActive = true;
+    this.playerActionVersion += 1;
+    return this.playerActionVersion;
+  }
+
+  private restorePlayerBasePose(actionVersion?: number) {
+    if (actionVersion !== undefined && actionVersion !== this.playerActionVersion) return;
     this.playerActionActive = false;
     this.showPlayerPose(this.getPlayerBasePose());
   }
@@ -330,6 +340,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private playPlayerSpearAttack(target: Phaser.GameObjects.Container, effect: AttackVisualEffect, cardId?: string, hitIndex = 1) {
+    const actionVersion = this.beginPlayerAction();
     const originX = this.playerView.x;
     const originY = this.playerView.y;
     const direction = Math.sign(target.x - originX) || 1;
@@ -343,7 +354,7 @@ export class BattleScene extends Phaser.Scene {
         ? this.showPlayerCardAction(cardId, effect, hitIndex)
         : this.showPlayerPose(attackPose);
     };
-    const showIdlePose = () => this.restorePlayerBasePose();
+    const showIdlePose = () => this.restorePlayerBasePose(actionVersion);
 
     showAttackPose();
 
@@ -352,7 +363,7 @@ export class BattleScene extends Phaser.Scene {
       playSpearThrustEffect(this, spearStart, spearEnd, true);
       this.time.delayedCall(110, () => {
         this.playerView.setPosition(originX, originY);
-        showIdlePose();
+        this.time.delayedCall(320, showIdlePose);
       });
       return;
     }
@@ -397,7 +408,7 @@ export class BattleScene extends Phaser.Scene {
       },
       onComplete: () => {
         this.playerView.setPosition(originX, originY).setAngle(0);
-        showIdlePose();
+        this.time.delayedCall(280, showIdlePose);
       }
     });
   }
@@ -509,9 +520,16 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  private getDisplaySize() {
+    return {
+      width: this.scale.gameSize.width / this.pixelRatio,
+      height: this.scale.gameSize.height / this.pixelRatio
+    };
+  }
+
   private layoutBattlefield() {
-    const width = this.scale.gameSize.width;
-    const height = this.scale.gameSize.height;
+    const { width, height } = this.getDisplaySize();
+    this.cameras.main.setZoom(this.pixelRatio);
     this.drawBackground(width, height);
 
     this.ambient.forEach((dot, index) => {
@@ -524,7 +542,7 @@ export class BattleScene extends Phaser.Scene {
     const hudBottom = compact ? 54 : 64;
     const playerTopOffset = 191;
     const playerBottomOffset = 99;
-    const playerPreferredScale = responsiveScale(width, compact, compact ? 0.52 : 1.02, compact ? 0.72 : 1.28);
+    const playerPreferredScale = responsiveScale(width, compact, compact ? 0.52 : 1.12, compact ? 0.72 : 1.42);
     const playerScale = Math.min(
       playerPreferredScale,
       (groundY - hudBottom) / playerTopOffset,
@@ -547,7 +565,7 @@ export class BattleScene extends Phaser.Scene {
       const enemyTopOffset = rank === 'boss' ? 231 : rank === 'elite' ? 197 : 187;
       const enemyBottomOffset = rank === 'boss' ? 99 : rank === 'elite' ? 93 : 83;
       const buttonReserve = compact ? 42 : 72;
-      const enemyPreferredScale = responsiveScale(width, compact, compact ? 0.5 : 0.98, compact ? 0.7 : 1.2);
+      const enemyPreferredScale = responsiveScale(width, compact, compact ? 0.5 : 1.08, compact ? 0.7 : 1.34);
       const enemyScale = Math.min(
         enemyPreferredScale,
         (enemyGroundY - hudBottom) / enemyTopOffset,
@@ -584,11 +602,13 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private playPlayerHitPose() {
+    const actionVersion = this.beginPlayerAction();
     this.showPlayerPose('hit');
-    this.time.delayedCall(this.reducedMotion ? 130 : 260, () => this.restorePlayerBasePose());
+    this.time.delayedCall(this.reducedMotion ? 220 : 320, () => this.restorePlayerBasePose(actionVersion));
   }
 
   private playPlayerCardAction(cardId: string, effect: AttackVisualEffect) {
+    const actionVersion = this.beginPlayerAction();
     this.showPlayerCardAction(cardId, effect);
     if (!this.reducedMotion) {
       this.tweens.add({
@@ -600,7 +620,7 @@ export class BattleScene extends Phaser.Scene {
         ease: 'Quad.easeOut'
       });
     }
-    this.time.delayedCall(this.reducedMotion ? 140 : 320, () => this.restorePlayerBasePose());
+    this.time.delayedCall(this.reducedMotion ? 430 : 560, () => this.restorePlayerBasePose(actionVersion));
   }
 
   private playEnemyHitPose(enemyView: Phaser.GameObjects.Container) {
@@ -609,8 +629,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private playTurnStartEffect() {
-    const width = this.scale.gameSize.width;
-    const height = this.scale.gameSize.height;
+    const { width, height } = this.getDisplaySize();
     const scan = this.add.rectangle(width / 2, 0, width, 3, 0x67e8f9, 0.62).setDepth(22);
     this.tweens.add({
       targets: scan,

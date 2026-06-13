@@ -10,20 +10,25 @@ export function createPhaserGame({
   eventBus,
   snapshot,
   assetBaseUrl,
-  reducedMotion
+  reducedMotion,
+  pixelRatio
 }: {
   parent: HTMLElement;
   eventBus: GameEventBus;
   snapshot: BattleVisualSnapshot;
   assetBaseUrl: string;
   reducedMotion: boolean;
+  pixelRatio: number;
 }) {
   const sceneData = {
     eventBus,
     snapshot,
     assetBaseUrl,
-    reducedMotion
+    reducedMotion,
+    pixelRatio
   };
+  const width = Math.max(320, parent.clientWidth) * pixelRatio;
+  const height = Math.max(220, parent.clientHeight) * pixelRatio;
   class ConfiguredBootScene extends BootScene {
     constructor() {
       super(sceneData);
@@ -33,8 +38,8 @@ export function createPhaserGame({
   return new Phaser.Game({
     type: Phaser.AUTO,
     parent,
-    width: Math.max(320, parent.clientWidth),
-    height: Math.max(220, parent.clientHeight),
+    width,
+    height,
     transparent: true,
     antialias: true,
     banner: false,
@@ -44,8 +49,8 @@ export function createPhaserGame({
       touch: true
     },
     scale: {
-      mode: Phaser.Scale.RESIZE,
-      autoCenter: Phaser.Scale.CENTER_BOTH
+      mode: Phaser.Scale.NONE,
+      zoom: 1 / pixelRatio
     },
     scene: [ConfiguredBootScene, BattleScene]
   });

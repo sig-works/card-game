@@ -25,6 +25,7 @@ export function PhaserBattleView({
     let disposed = false;
     let game: import('phaser').Game | null = null;
     let resizeObserver: ResizeObserver | null = null;
+    const pixelRatio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
 
     void import('./createPhaserGame.ts').then(({ createPhaserGame }) => {
       if (disposed || !host) return;
@@ -33,13 +34,14 @@ export function PhaserBattleView({
         eventBus,
         snapshot: initialSnapshotRef.current,
         assetBaseUrl: cardGameAssetUrl(''),
-        reducedMotion
+        reducedMotion,
+        pixelRatio
       });
 
       resizeObserver = new ResizeObserver(([entry]) => {
         if (!game || !entry) return;
-        const width = Math.max(320, Math.floor(entry.contentRect.width));
-        const height = Math.max(220, Math.floor(entry.contentRect.height));
+        const width = Math.max(320, entry.contentRect.width) * pixelRatio;
+        const height = Math.max(220, entry.contentRect.height) * pixelRatio;
         game.scale.resize(width, height);
       });
       resizeObserver.observe(host);

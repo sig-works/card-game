@@ -11,7 +11,8 @@ import {
   Sparkles,
   Swords,
   Volume2,
-  VolumeX
+  VolumeX,
+  X
 } from 'lucide-react';
 
 import { getScaledEnemyStats } from '../../core/battle.ts';
@@ -303,9 +304,75 @@ export function PreparationPhase({
   onCloseShop: () => void;
 }) {
   const [selected, setSelected] = useState<PreparationNodeId>('imp');
+  const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
+  const [mobileLayout, setMobileLayout] = useState(false);
+  const detailsRef = useRef<HTMLElement>(null);
+  const detailsTriggerRef = useRef<HTMLElement | null>(null);
   const bossUnlocked = canChallengeBoss(run);
   const shopAvailable = canVisitShop(run);
   const sealPaths = useMemo(() => NORMAL_ENEMY_IDS.map((enemyId) => run.clearedEnemyIds.includes(enemyId)), [run.clearedEnemyIds]);
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 899px)');
+    const syncLayout = () => {
+      setMobileLayout(media.matches);
+      if (!media.matches) setMobileDetailsOpen(false);
+    };
+    syncLayout();
+    media.addEventListener('change', syncLayout);
+    return () => media.removeEventListener('change', syncLayout);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileLayout || !mobileDetailsOpen) return;
+    const details = detailsRef.current;
+    if (!details) return;
+    const focusable = Array.from(details.querySelectorAll<HTMLElement>('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'));
+    focusable[0]?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeMobileDetails();
+        return;
+      }
+      if (event.key !== 'Tab' || focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    details.addEventListener('keydown', handleKeyDown);
+    return () => details.removeEventListener('keydown', handleKeyDown);
+  }, [mobileDetailsOpen, mobileLayout]);
+
+  function selectNode(id: PreparationNodeId) {
+    setSelected(id);
+    if (!mobileLayout) return;
+    detailsTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setMobileDetailsOpen(true);
+  }
+
+  function closeMobileDetails() {
+    setMobileDetailsOpen(false);
+    window.requestAnimationFrame(() => detailsTriggerRef.current?.focus());
+  }
+
+  function openRestFromDetails() {
+    setMobileDetailsOpen(false);
+    onOpenRest();
+  }
+
+  function openShopFromDetails() {
+    setMobileDetailsOpen(false);
+    onOpenShop();
+  }
 
   return (
     <div className={`vd-preparation ${motionReduced ? 'vd-preparation--reduced' : ''}`}>
@@ -338,12 +405,12 @@ export function PreparationPhase({
             <path className={sealPaths[1] ? 'is-lit' : ''} d="M50 33 L50 12" />
             <path className={sealPaths[2] ? 'is-lit' : ''} d="M82 36 L50 12" />
           </svg>
-          <PreparationNode id="dragon-demon-boss" selected={selected === 'dragon-demon-boss'} disabled={!bossUnlocked} status={bossUnlocked ? '封印解除' : '封印中'} level={1} onSelect={setSelected} />
-          <PreparationNode id="imp" selected={selected === 'imp'} status={run.clearedEnemyIds.includes('imp') ? '討伐済み' : '未討伐'} level={run.enemyLevels.imp} onSelect={setSelected} />
-          <PreparationNode id="demon-sorceress" selected={selected === 'demon-sorceress'} status={run.clearedEnemyIds.includes('demon-sorceress') ? '討伐済み' : '未討伐'} level={run.enemyLevels['demon-sorceress']} onSelect={setSelected} />
-          <PreparationNode id="demon-warrior" selected={selected === 'demon-warrior'} status={run.clearedEnemyIds.includes('demon-warrior') ? '討伐済み' : '未討伐'} level={run.enemyLevels['demon-warrior']} onSelect={setSelected} />
-          <PreparationNode id="rest" selected={selected === 'rest'} disabled={run.restUsed} status={run.restUsed ? '利用済み' : '残り1回'} onSelect={setSelected} />
-          <PreparationNode id="shop" selected={selected === 'shop'} disabled={!shopAvailable} status={shopAvailable ? '利用可能' : '閉店'} onSelect={setSelected} />
+          <PreparationNode id="dragon-demon-boss" selected={selected === 'dragon-demon-boss'} disabled={!bossUnlocked} status={bossUnlocked ? '封印解除' : '封印中'} level={1} onSelect={selectNode} />
+          <PreparationNode id="imp" selected={selected === 'imp'} status={run.clearedEnemyIds.includes('imp') ? '討伐済み' : '未討伐'} level={run.enemyLevels.imp} onSelect={selectNode} />
+          <PreparationNode id="demon-sorceress" selected={selected === 'demon-sorceress'} status={run.clearedEnemyIds.includes('demon-sorceress') ? '討伐済み' : '未討伐'} level={run.enemyLevels['demon-sorceress']} onSelect={selectNode} />
+          <PreparationNode id="demon-warrior" selected={selected === 'demon-warrior'} status={run.clearedEnemyIds.includes('demon-warrior') ? '討伐済み' : '未討伐'} level={run.enemyLevels['demon-warrior']} onSelect={selectNode} />
+          <PreparationNode id="rest" selected={selected === 'rest'} disabled={run.restUsed} status={run.restUsed ? '利用済み' : '残り1回'} onSelect={selectNode} />
+          <PreparationNode id="shop" selected={selected === 'shop'} disabled={!shopAvailable} status={shopAvailable ? '利用可能' : '閉店'} onSelect={selectNode} />
           <div className="vd-prep-hub" aria-label="中央拠点">
             <Sparkles aria-hidden="true" />
             <strong>中央拠点</strong>
@@ -351,13 +418,24 @@ export function PreparationPhase({
           </div>
         </section>
 
-        <aside className="vd-prep-details" aria-live="polite">
+        {mobileDetailsOpen && <button className="vd-prep-details-backdrop" type="button" aria-label="詳細を閉じる" onClick={closeMobileDetails} />}
+        <aside
+          className={`vd-prep-details ${mobileDetailsOpen ? 'is-open' : ''}`}
+          aria-live="polite"
+          aria-label="選択地点の詳細"
+          aria-modal={mobileLayout && mobileDetailsOpen ? 'true' : undefined}
+          role={mobileLayout && mobileDetailsOpen ? 'dialog' : undefined}
+          ref={detailsRef}
+        >
+          <button className="vd-prep-details-close" type="button" aria-label="詳細を閉じる" onClick={closeMobileDetails}>
+            <X aria-hidden="true" />
+          </button>
           <PreparationDetails
             run={run}
             selected={selected}
             onStartBattle={onStartBattle}
-            onOpenRest={onOpenRest}
-            onOpenShop={onOpenShop}
+            onOpenRest={openRestFromDetails}
+            onOpenShop={openShopFromDetails}
           />
         </aside>
       </div>

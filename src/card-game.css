@@ -1844,6 +1844,7 @@
 }
 
 .vd-prep-details {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1852,6 +1853,11 @@
   background:
     linear-gradient(180deg, rgb(15 23 42 / 96%), rgb(6 10 18 / 98%)),
     var(--vd-ruins) center / cover;
+}
+
+.vd-prep-details-close,
+.vd-prep-details-backdrop {
+  display: none;
 }
 
 .vd-prep-details h2 {
@@ -2103,9 +2109,63 @@
   }
 
   .vd-prep-details {
-    min-height: 23rem;
-    border-top: 1px solid rgb(103 232 249 / 18%);
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 102;
+    display: flex;
+    width: 100%;
+    max-height: min(78dvh, 42rem);
+    min-height: 0;
+    padding: 1.5rem 1rem calc(1rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-top: 1px solid rgb(103 232 249 / 38%);
     border-left: 0;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 -1.5rem 4rem rgb(0 0 0 / 55%);
+    transform: translateY(105%);
+    visibility: hidden;
+    transition: transform 180ms ease, visibility 180ms step-end;
+  }
+
+  .vd-prep-details.is-open {
+    transform: translateY(0);
+    visibility: visible;
+    transition: transform 180ms ease;
+  }
+
+  .vd-prep-details-close {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: grid;
+    width: 2.75rem;
+    min-height: 2.75rem;
+    place-items: center;
+    border: 1px solid rgb(148 163 184 / 24%);
+    border-radius: 50%;
+    background: rgb(3 7 18 / 78%);
+    color: #dffbff;
+  }
+
+  .vd-prep-details-close svg {
+    width: 1.1rem;
+  }
+
+  .vd-prep-details-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 101;
+    display: block;
+    width: 100%;
+    min-height: 100%;
+    border: 0;
+    padding: 0;
+    background: rgb(1 4 10 / 70%);
+    backdrop-filter: blur(4px);
+    touch-action: none;
   }
 
   .vd-prep-hint {
@@ -2189,8 +2249,7 @@
   }
 
   .vd-prep-details {
-    min-height: 0;
-    padding: 1.25rem 1rem;
+    padding: 1.5rem 1rem calc(1rem + env(safe-area-inset-bottom));
   }
 
   .vd-prep-shop-grid {
@@ -2216,5 +2275,9 @@
   .vd-title-character {
     transition: none;
     animation: none;
+  }
+
+  .vd-prep-details {
+    transition: none;
   }
 }
